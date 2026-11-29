@@ -2,10 +2,10 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
-node_modules/
+node_modules
 test-results/
-.venv/
-.venv-366/
+.venv
+.venv-366
 
 # Local development/planning artefacts: never commit or publish these.
 /DEVELOPMENT_PLAN.md
