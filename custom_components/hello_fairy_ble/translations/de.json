@@ -6,26 +6,65 @@
                 "description": "Wählen Sie eines der gefundenen Hello Fairy Geräte aus.",
                 "data": {
                     "address": "Gerät"
+                },
+                "menu_options": {
+                    "device": "Gardine hinzufügen",
+                    "group": "Gardinengruppe (virtuelles Gerät) hinzufügen"
                 }
             },
             "bluetooth_confirm": {
                 "title": "Hello Fairy Gerät Einrichtung",
                 "description": "Hello Fairy Licht einrichten: {name} ({address})"
+            },
+            "device": {
+                "title": "Hello Fairy Gardine hinzufügen",
+                "data": {
+                    "address": "Gerät"
+                }
+            },
+            "group": {
+                "title": "Gardinengruppe erstellen",
+                "description": "Wählen Sie die Gardinen für ein virtuelles Gerät.",
+                "data": {
+                    "name": "Gruppenname",
+                    "members": "Gardinen"
+                }
+            },
+            "group_order": {
+                "title": "Gardinen anordnen",
+                "description": "Reihenfolge von links nach rechts festlegen."
+            },
+            "reconfigure": {
+                "title": "Gardinengruppe neu konfigurieren",
+                "description": "Mitglieder oder Reihenfolge ändern.",
+                "data": {
+                    "name": "Gruppenname",
+                    "members": "Gardinen"
+                }
             }
         },
         "abort": {
             "already_configured": "Gerät ist bereits konfiguriert",
-            "no_devices_found": "Keine Hello Fairy Geräte gefunden"
+            "no_devices_found": "Keine Hello Fairy Geräte gefunden",
+            "no_curtains_configured": "Zuerst mindestens zwei einzelne Gardinen hinzufügen",
+            "not_group": "Nur virtuelle Gruppen können hier neu konfiguriert werden"
         },
         "options": {
             "step": {
                 "init": {
                     "title": "Natives Gardinen-Gruppenmitglied",
                     "description": "Konfigurierte Gardinen von links nach rechts auflisten. Leer lassen für keine Gruppe.",
-                    "data": { "group_members": "Geordnete Geräteadressen" }
+                    "data": {
+                        "group_members": "Geordnete Geräteadressen"
+                    }
                 }
             },
-            "error": { "duplicate_members": "Jedes Gerät darf nur einmal erscheinen" }
+            "error": {
+                "duplicate_members": "Jedes Gerät darf nur einmal erscheinen"
+            }
+        },
+        "error": {
+            "duplicate_members": "Jede Gardine darf nur einmal erscheinen"
         }
     },
     "entity": {
@@ -35,19 +74,40 @@
             }
         },
         "number": {
-            "picture_primary": { "name": "Bild-Primärfeld" },
-            "picture_variant": { "name": "Bild-Variante" },
-            "picture_direction": { "name": "Bild-Richtung" },
-            "picture_speed": { "name": "Bild-Geschwindigkeit" }
+            "picture_primary": {
+                "name": "Bild-Primärfeld"
+            },
+            "picture_variant": {
+                "name": "Bild-Variante"
+            },
+            "picture_direction": {
+                "name": "Bild-Richtung"
+            },
+            "picture_speed": {
+                "name": "Bild-Geschwindigkeit"
+            }
         },
         "switch": {
-            "flip": { "name": "Bildspiegelung" },
-            "remote": { "name": "Physische Fernbedienung" }
+            "flip": {
+                "name": "Bildspiegelung"
+            },
+            "remote": {
+                "name": "Physische Fernbedienung"
+            }
         }
     },
     "services": {
-        "static_image": { "name": "Statives Gardinenbild anzeigen", "description": "Ein statisches 20x20-Bild übertragen." },
-        "static_group_image": { "name": "Statisches Bild über Gardinengruppe", "description": "Eine 40x20-Fläche in zwei geordnete Kacheln teilen." },
-        "native_text": { "name": "Nativen Gardinentext anzeigen", "description": "Kurzen Text über den nativen DD/D3-Textpfad übertragen." }
+        "static_image": {
+            "name": "Statives Gardinenbild anzeigen",
+            "description": "Ein statisches 20x20-Bild übertragen."
+        },
+        "static_group_image": {
+            "name": "Statisches Bild über Gardinengruppe",
+            "description": "Eine 40x20-Fläche in zwei geordnete Kacheln teilen."
+        },
+        "native_text": {
+            "name": "Nativen Gardinentext anzeigen",
+            "description": "Kurzen Text über den nativen DD/D3-Textpfad übertragen."
+        }
     }
 }

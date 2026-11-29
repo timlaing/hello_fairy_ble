@@ -14,6 +14,7 @@ from homeassistant.components.light import (
     LightEntityFeature,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -21,6 +22,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, EFFECT_PRESETS
 from .coordinator import HelloFairyCoordinator
+from .group_state import ensure_group_state
 from .library import async_stop_playlist
 
 _LOGGER = logging.getLogger(__name__)
@@ -39,6 +41,9 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ):
     """Set up Hello Fairy Light."""
+    if config_entry.data.get("entry_type") == "group":
+        async_add_entities([HelloFairyGroupLight(hass, config_entry)], True)
+        return
     coordinator: HelloFairyCoordinator = config_entry.runtime_data.coordinator
 
     async_add_entities([HelloFairyLight(coordinator)], True)
@@ -143,3 +148,42 @@ class HelloFairyLight(CoordinatorEntity[HelloFairyCoordinator], LightEntity):
         await async_stop_playlist(self.hass)
         await self.coordinator.set_power(False)
         await self.coordinator.async_request_refresh()
+
+
+class HelloFairyGroupLight(LightEntity):
+    """Light entity for a virtual group combining several curtains."""
+
+    _attr_supported_color_modes = {ColorMode.RGB}
+    _attr_color_mode = ColorMode.RGB
+
+    def __init__(self, hass: HomeAssistant, config_entry: ConfigEntry) -> None:
+        self.hass = hass
+        self._entry = config_entry
+        self._attr_name = config_entry.data.get(CONF_NAME, "Curtain group")
+        self._attr_unique_id = f"group_{config_entry.entry_id}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, config_entry.unique_id)},
+            name=self._attr_name,
+            manufacturer="Hello Fairy",
+            model="Virtual curtain group",
+        )
+
+    @property
+    def is_on(self) -> bool | None:
+        return ensure_group_state(self.hass, self._entry.entry_id)["power"]
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set_power(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set_power(False)
+
+    async def _set_power(self, state: bool) -> None:
+        await self.hass.services.async_call(
+            DOMAIN,
+            "curtain_group_power",
+            {"addresses": self._entry.data["members"], "state": state},
+            blocking=True,
+        )
+        ensure_group_state(self.hass, self._entry.entry_id)["power"] = state
+        self.async_write_ha_state()

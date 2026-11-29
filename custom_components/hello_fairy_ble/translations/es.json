@@ -6,26 +6,65 @@
                 "description": "Selecciona uno de los dispositivos Hello Fairy encontrados.",
                 "data": {
                     "address": "Dispositivo"
+                },
+                "menu_options": {
+                    "device": "Añadir cortina",
+                    "group": "Añadir grupo de cortinas (dispositivo virtual)"
                 }
             },
             "bluetooth_confirm": {
                 "title": "Configuración Dispositivo Hello Fairy",
                 "description": "Configurar luz Hello Fairy: {name} ({address})"
+            },
+            "device": {
+                "title": "Añadir cortina Hello Fairy",
+                "data": {
+                    "address": "Dispositivo"
+                }
+            },
+            "group": {
+                "title": "Crear grupo de cortinas",
+                "description": "Selecciona las cortinas para combinarlas en un dispositivo virtual.",
+                "data": {
+                    "name": "Nombre del grupo",
+                    "members": "Cortinas"
+                }
+            },
+            "group_order": {
+                "title": "Ordenar las cortinas",
+                "description": "Define el orden de izquierda a derecha."
+            },
+            "reconfigure": {
+                "title": "Reconfigurar grupo de cortinas",
+                "description": "Cambiar miembros u orden.",
+                "data": {
+                    "name": "Nombre del grupo",
+                    "members": "Cortinas"
+                }
             }
         },
         "abort": {
             "already_configured": "El dispositivo ya está configurado",
-            "no_devices_found": "No se encontraron dispositivos Hello Fairy"
+            "no_devices_found": "No se encontraron dispositivos Hello Fairy",
+            "no_curtains_configured": "Añade al menos dos cortinas individuales primero",
+            "not_group": "Solo los grupos virtuales se pueden reconfigurar aquí"
         },
         "options": {
             "step": {
                 "init": {
                     "title": "Grupo nativo de cortinas",
                     "description": "Enumera las cortinas configuradas de izquierda a derecha. Deja vacío para sin grupo.",
-                    "data": { "group_members": "Direcciones ordenadas" }
+                    "data": {
+                        "group_members": "Direcciones ordenadas"
+                    }
                 }
             },
-            "error": { "duplicate_members": "Cada dispositivo solo puede aparecer una vez" }
+            "error": {
+                "duplicate_members": "Cada dispositivo solo puede aparecer una vez"
+            }
+        },
+        "error": {
+            "duplicate_members": "Cada cortina solo puede aparecer una vez"
         }
     },
     "entity": {
@@ -35,19 +74,40 @@
             }
         },
         "number": {
-            "picture_primary": { "name": "Campo principal de imagen" },
-            "picture_variant": { "name": "Campo de variante de imagen" },
-            "picture_direction": { "name": "Campo de dirección de imagen" },
-            "picture_speed": { "name": "Campo de velocidad de imagen" }
+            "picture_primary": {
+                "name": "Campo principal de imagen"
+            },
+            "picture_variant": {
+                "name": "Campo de variante de imagen"
+            },
+            "picture_direction": {
+                "name": "Campo de dirección de imagen"
+            },
+            "picture_speed": {
+                "name": "Campo de velocidad de imagen"
+            }
         },
         "switch": {
-            "flip": { "name": "Volteo de imagen" },
-            "remote": { "name": "Mando físico" }
+            "flip": {
+                "name": "Volteo de imagen"
+            },
+            "remote": {
+                "name": "Mando físico"
+            }
         }
     },
     "services": {
-        "static_image": { "name": "Mostrar imagen estática de cortina", "description": "Subir una imagen estática de 20x20." },
-        "static_group_image": { "name": "Mostrar imagen estática en grupo", "description": "Dividir un lienzo de 40x20 en dos mosaicos ordenados." },
-        "native_text": { "name": "Mostrar texto nativo de cortina", "description": "Subir texto corto mediante la ruta nativa DD/D3." }
+        "static_image": {
+            "name": "Mostrar imagen estática de cortina",
+            "description": "Subir una imagen estática de 20x20."
+        },
+        "static_group_image": {
+            "name": "Mostrar imagen estática en grupo",
+            "description": "Dividir un lienzo de 40x20 en dos mosaicos ordenados."
+        },
+        "native_text": {
+            "name": "Mostrar texto nativo de cortina",
+            "description": "Subir texto corto mediante la ruta nativa DD/D3."
+        }
     }
 }

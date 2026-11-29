@@ -1,0 +1,157 @@
+"""Virtual group config flow, ordering, and group picture/power entities."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
+
+import pytest
+from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.hello_fairy_ble import RuntimeData
+from custom_components.hello_fairy_ble.const import DOMAIN
+from custom_components.hello_fairy_ble.light import HelloFairyGroupLight
+from custom_components.hello_fairy_ble.number import HelloFairyGroupNumber
+
+A1 = "AA:BB:CC:DD:EE:01"
+A2 = "AA:BB:CC:DD:EE:02"
+
+
+def _add_curtains(hass):
+    entries = []
+    for index, address in enumerate((A1, A2), start=1):
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            title=f"Curtain {index}",
+            unique_id=address,
+            data={"address": address, "name": f"Curtain {index}"},
+        )
+        entry.add_to_hass(hass)
+        entries.append(entry)
+    return entries
+
+
+async def test_user_menu_offers_device_and_group(hass):
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert result["type"] is FlowResultType.MENU
+    assert set(result["menu_options"]) == {"device", "group"}
+
+
+async def test_group_flow_creates_ordered_virtual_device(hass):
+    _add_curtains(hass)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "group"}
+    )
+    assert result["step_id"] == "group"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"name": "Living room", "members": [A1, A2]}
+    )
+    assert result["step_id"] == "group_order"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {f"order_{A1}": 2, f"order_{A2}": 1}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {
+        "entry_type": "group",
+        "name": "Living room",
+        "members": [A2, A1],
+    }
+    assert result["title"] == "Living room"
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])
+async def test_reconfigure_changes_order(hass):
+    _add_curtains(hass)
+    group = MockConfigEntry(
+        domain=DOMAIN,
+        title="Group",
+        unique_id="group-AA:BB:CC:DD:EE:01-AA:BB:CC:DD:EE:02",
+        data={"entry_type": "group", "name": "Group", "members": [A1, A2]},
+    )
+    group.add_to_hass(hass)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "reconfigure", "entry_id": group.entry_id}
+    )
+    assert result["step_id"] == "reconfigure"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"name": "Group", "members": [A1, A2]}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {f"order_{A1}": 2, f"order_{A2}": 1}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert group.data["members"] == [A2, A1]
+
+
+async def test_group_power_and_picture_actions_fan_out(hass):
+    entries = _add_curtains(hass)
+    with patch("custom_components.hello_fairy_ble.async_setup_studio", new_callable=AsyncMock):
+        from custom_components.hello_fairy_ble import async_setup
+
+        assert await async_setup(hass, {})
+    for entry in entries:
+        entry.runtime_data = RuntimeData(
+            SimpleNamespace(
+                device_address=entry.data["address"],
+                set_power=AsyncMock(),
+                set_builtin_picture=AsyncMock(),
+            ),
+            Mock(),
+        )
+
+    await hass.services.async_call(
+        DOMAIN, "curtain_group_power", {"addresses": [A1, A2], "state": True}, blocking=True
+    )
+    for entry in entries:
+        entry.runtime_data.coordinator.set_power.assert_awaited_once_with(True)
+
+    await hass.services.async_call(
+        DOMAIN,
+        "curtain_group_picture",
+        {
+            "addresses": [A1, A2],
+            "primary": 1,
+            "variant": 1,
+            "speed": 25,
+            "direction": 2,
+            "brightness": 80,
+        },
+        blocking=True,
+    )
+    for entry in entries:
+        entry.runtime_data.coordinator.set_builtin_picture.assert_awaited_once_with(1, 1, 25, 2, 80)
+
+
+async def test_group_light_and_picture_numbers_call_group_actions(hass):
+    group = MockConfigEntry(
+        domain=DOMAIN,
+        title="Group",
+        unique_id="group-test",
+        data={"entry_type": "group", "name": "Group", "members": [A1, A2]},
+    )
+    group.add_to_hass(hass)
+    entity_light = HelloFairyGroupLight(hass, group)
+    entity_light.async_write_ha_state = Mock()
+    number_speed = HelloFairyGroupNumber(hass, group, "speed", 0, 100)
+    number_speed.async_write_ha_state = Mock()
+    number_brightness = HelloFairyGroupNumber(hass, group, "brightness", 0, 100)
+    number_brightness.async_write_ha_state = Mock()
+
+    with patch.object(type(hass.services), "async_call", new_callable=AsyncMock) as call:
+        await entity_light.async_turn_on()
+        assert call.await_args.args[1] == "curtain_group_power"
+        assert entity_light.is_on is True
+
+        await number_speed.async_set_native_value(25)
+        payload = call.await_args.args[2]
+        assert payload["speed"] == 25
+        assert number_speed.native_value == 25
+
+        await number_brightness.async_set_native_value(80)
+        payload = call.await_args.args[2]
+        assert payload["speed"] == 25 and payload["brightness"] == 80

@@ -6,6 +6,7 @@ import logging
 
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -13,6 +14,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import RuntimeData
 from .const import DOMAIN
 from .coordinator import HelloFairyCoordinator
+from .group_state import ensure_group_state
 from .library import async_stop_playlist
 
 _LOGGER = logging.getLogger(__name__)
@@ -24,6 +26,18 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Hello Fairy number entities from config entry."""
+    if config_entry.data.get("entry_type") == "group":
+        async_add_entities(
+            [
+                HelloFairyGroupNumber(hass, config_entry, control, low, high)
+                for control, low, high in (
+                    ("direction", 0, 5),
+                    ("speed", 0, 100),
+                    ("brightness", 0, 100),
+                )
+            ]
+        )
+        return
     data: RuntimeData = config_entry.runtime_data
     coordinator = data.coordinator
 
@@ -150,4 +164,55 @@ class HelloFairyCurtainNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEn
 
     @callback
     def _handle_coordinator_update(self) -> None:
+        self.async_write_ha_state()
+
+
+class HelloFairyGroupNumber(NumberEntity):
+    """Picture control for a virtual group; retransmits the full D8 config."""
+
+    _attr_has_entity_name = True
+    _attr_mode = NumberMode.BOX
+    _attr_native_step = 1
+
+    def __init__(
+        self, hass: HomeAssistant, config_entry: ConfigEntry, control: str, low: int, high: int
+    ) -> None:
+        self.hass = hass
+        self._entry = config_entry
+        self._control = control
+        self._attr_translation_key = f"picture_{control}"
+        self._attr_native_min_value = low
+        self._attr_native_max_value = high
+        self._attr_unique_id = f"group_{config_entry.entry_id}_{control}"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, config_entry.unique_id)},
+            "name": config_entry.data.get(CONF_NAME, "Curtain group"),
+            "manufacturer": "Hello Fairy",
+            "model": "Virtual curtain group",
+        }
+
+    @property
+    def native_value(self) -> float:
+        return float(ensure_group_state(self.hass, self._entry.entry_id)[self._control])
+
+    async def async_set_native_value(self, value: float) -> None:
+        number = int(value)
+        if not self._attr_native_min_value <= number <= self._attr_native_max_value:
+            raise ValueError(f"{self._control} out of range")
+        state = ensure_group_state(self.hass, self._entry.entry_id)
+        await self.hass.services.async_call(
+            DOMAIN,
+            "curtain_group_picture",
+            {
+                "addresses": self._entry.data["members"],
+                "primary": state["primary"],
+                "variant": state["variant"],
+                "speed": state["speed"],
+                "direction": state["direction"],
+                "brightness": state["brightness"],
+                self._control: number,
+            },
+            blocking=True,
+        )
+        state[self._control] = number
         self.async_write_ha_state()

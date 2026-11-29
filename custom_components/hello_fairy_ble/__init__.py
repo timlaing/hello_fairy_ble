@@ -25,6 +25,7 @@ from .const import DOMAIN
 from .coordinator import HelloFairyCoordinator
 from .curtain_protocol import static_colour
 from .diy_controls import build_playback_commands
+from .group_state import ensure_group_state
 from .orientation import transform_frame, validate_orientation
 from .pixel_protocol import (
     MATRIX_HEIGHT,
@@ -61,6 +62,8 @@ SERVICE_CURTAIN_MUSIC = "curtain_set_music"
 SERVICE_NATIVE_TEXT = "native_text"
 SERVICE_STATIC_IMAGE = "static_image"
 SERVICE_STATIC_GROUP_IMAGE = "static_group_image"
+SERVICE_GROUP_POWER = "curtain_group_power"
+SERVICE_GROUP_PICTURE = "curtain_group_picture"
 SERVICE_CURTAIN_GROUP = "curtain_configure_group"
 SERVICE_CURTAIN_UNGROUP = "curtain_release_group"
 
@@ -141,6 +144,23 @@ CURTAIN_MUSIC_SCHEMA = vol.Schema(
     }
 )
 _RGB_TRIPLE = vol.All(cv.ensure_list, vol.Length(min=3, max=3), [vol.Coerce(int)])
+
+GROUP_POWER_SCHEMA = vol.Schema(
+    {
+        vol.Required("addresses"): vol.All(cv.ensure_list, vol.Length(min=1, max=8)),
+        vol.Required("state"): cv.boolean,
+    }
+)
+GROUP_PICTURE_SCHEMA = vol.Schema(
+    {
+        vol.Required("addresses"): vol.All(cv.ensure_list, vol.Length(min=1, max=8)),
+        vol.Required("primary"): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+        vol.Required("variant"): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+        vol.Required("speed"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Required("direction"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Required("brightness"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+    }
+)
 
 STATIC_IMAGE_SCHEMA = vol.Schema(
     {
@@ -472,6 +492,41 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             completed.append(address)
 
     @_service_handler
+    async def handle_group_power(call: ServiceCall) -> None:
+        completed: list[str] = []
+        for address in call.data["addresses"]:
+            coordinator = _coordinator_for_address(hass, address)
+            try:
+                await coordinator.set_power(call.data["state"])
+            except Exception as err:
+                raise ServiceValidationError(
+                    f"Group power partially applied; completed {completed}; "
+                    f"failed at {address}: {err}"
+                ) from err
+            completed.append(address)
+
+    @_service_handler
+    async def handle_group_picture(call: ServiceCall) -> None:
+        completed: list[str] = []
+        fields = (
+            "primary",
+            "variant",
+            "speed",
+            "direction",
+            "brightness",
+        )
+        for address in call.data["addresses"]:
+            coordinator = _coordinator_for_address(hass, address)
+            try:
+                await coordinator.set_builtin_picture(*(call.data[key] for key in fields))
+            except Exception as err:
+                raise ServiceValidationError(
+                    f"Group picture partially applied; completed {completed}; "
+                    f"failed at {address}: {err}"
+                ) from err
+            completed.append(address)
+
+    @_service_handler
     async def handle_curtain_group(call: ServiceCall) -> None:
         addresses = [address.strip().upper() for address in call.data["addresses"]]
         if len(set(addresses)) != len(addresses):
@@ -532,6 +587,12 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         DOMAIN, SERVICE_NATIVE_TEXT, handle_native_text, schema=NATIVE_TEXT_SCHEMA
     )
     hass.services.async_register(
+        DOMAIN, SERVICE_GROUP_POWER, handle_group_power, schema=GROUP_POWER_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_GROUP_PICTURE, handle_group_picture, schema=GROUP_PICTURE_SCHEMA
+    )
+    hass.services.async_register(
         DOMAIN, SERVICE_STATIC_IMAGE, handle_static_image, schema=STATIC_IMAGE_SCHEMA
     )
     hass.services.async_register(
@@ -587,29 +648,62 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     return True
 
 
+class _GroupRuntimeCoordinator:
+    """Minimal runtime object for a virtual group entry."""
+
+    async def async_shutdown(self) -> None:
+        return None
+
+
+async def _apply_native_group_intent(hass: HomeAssistant, addresses: list[str]) -> None:
+    """Apply the persisted native group intent after identity checks."""
+    completed: list[str] = []
+    for role, address in enumerate(addresses):
+        try:
+            coordinator = _coordinator_for_address(hass, address)
+            await coordinator.configure_native_group(role, len(addresses), 1)
+        except Exception as err:
+            _LOGGER.warning(
+                "Native group intent partially applied on %s after %s: %s",
+                address,
+                completed,
+                err,
+            )
+            return
+        completed.append(address)
+
+
 async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
     """Set up Hello Fairy integration from a config entry."""
-
-    coordinator = HelloFairyCoordinator(hass, config_entry)
-    await coordinator.async_config_entry_first_refresh()
-
     cancel_update_listener = config_entry.add_update_listener(_async_update_listener)
-    config_entry.runtime_data = RuntimeData(coordinator, cancel_update_listener)
+    is_group = config_entry.data.get("entry_type") == "group"
 
-    members = [
-        str(member).strip().upper() for member in config_entry.options.get("group_members", [])
-    ]
-    if config_entry.data.get("address", "").upper() in members and hasattr(
-        coordinator, "async_maybe_reapply_group"
-    ):
-        hass.async_create_task(coordinator.async_maybe_reapply_group())
+    if is_group:
+        ensure_group_state(hass, config_entry.entry_id)
+        config_entry.runtime_data = RuntimeData(_GroupRuntimeCoordinator(), cancel_update_listener)
+        hass.async_create_task(
+            _apply_native_group_intent(hass, list(config_entry.data.get("members", [])))
+        )
+    else:
+        coordinator = HelloFairyCoordinator(hass, config_entry)
+        await coordinator.async_config_entry_first_refresh()
+        config_entry.runtime_data = RuntimeData(coordinator, cancel_update_listener)
+
+        members = [
+            str(member).strip().upper() for member in config_entry.options.get("group_members", [])
+        ]
+        if config_entry.data.get("address", "").upper() in members and hasattr(
+            coordinator, "async_maybe_reapply_group"
+        ):
+            hass.async_create_task(coordinator.async_maybe_reapply_group())
 
     try:
         await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
     except BaseException:
         cancel_update_listener()
         config_entry.runtime_data = None
-        await coordinator.async_shutdown()
+        if not is_group:
+            await coordinator.async_shutdown()
         raise
     try:
         await async_register_studio_panel(hass)

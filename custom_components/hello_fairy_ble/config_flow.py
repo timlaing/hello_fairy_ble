@@ -15,27 +15,53 @@ from homeassistant.helpers import config_validation as cv
 
 from .const import DISCOVERY_NAMES, DOMAIN
 
+ENTRY_TYPE_GROUP = "group"
+DEFAULT_GROUP_NAME = "Curtain group"
+
 
 class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Handle Hello Fairy config flow."""
+    """Handle Hello Fairy device and virtual-group config flows."""
 
     VERSION = 1
 
     def __init__(self) -> None:
-        """Initialize the config flow."""
         self._discovery_info: BluetoothServiceInfoBleak | None = None
         self._discovered_devices: dict[str, BluetoothServiceInfoBleak] = {}
+        self._group_members: list[str] = []
+        self._group_name = DEFAULT_GROUP_NAME
+        self._reconfigure_target: ConfigEntry | None = None
+
+    def _member_candidates(self, *, exclude_entry_id: str | None = None) -> dict[str, str]:
+        """Configured individual curtains available for a virtual group."""
+        candidates: dict[str, str] = {}
+        for entry in self._async_current_entries():
+            if (
+                entry.entry_id == exclude_entry_id
+                or entry.data.get("entry_type") == ENTRY_TYPE_GROUP
+            ):
+                continue
+            address = entry.data.get(CONF_ADDRESS)
+            if address:
+                candidates[address] = entry.title or address
+        return candidates
+
+    @staticmethod
+    def _group_unique_id(members: list[str]) -> str:
+        return "group-" + "-".join(sorted(members))
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Offer a curtain or a virtual group."""
+        return self.async_show_menu(step_id="user", menu_options=["device", "group"])
 
     async def async_step_bluetooth(self, discovery_info: BluetoothServiceInfoBleak) -> FlowResult:
-        """Handle the bluetooth discovery step."""
+        """Handle Bluetooth discovery of an individual curtain."""
         await self.async_set_unique_id(discovery_info.address)
         self._abort_if_unique_id_configured()
-
         self._discovery_info = discovery_info
         return await self.async_step_bluetooth_confirm()
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Handle the user step to pick discovered device."""
+    async def async_step_device(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Pick a discovered curtain to configure."""
         if user_input is not None:
             address = user_input[CONF_ADDRESS]
             self._discovery_info = self._discovered_devices[address]
@@ -53,22 +79,21 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
         if not self._discovered_devices:
             return self.async_abort(reason="no_devices_found")
 
-        device_list = {}
-        for address, discovery_info in self._discovered_devices.items():
-            device_list[address] = discovery_info.name
-
+        device_list = {
+            address: discovery_info.name
+            for address, discovery_info in self._discovered_devices.items()
+        }
         return self.async_show_form(
-            step_id="user",
+            step_id="device",
             data_schema=vol.Schema({vol.Required(CONF_ADDRESS): vol.In(device_list)}),
         )
 
     async def async_step_bluetooth_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Confirm discovery."""
+        """Confirm discovery of an individual curtain."""
         assert self._discovery_info is not None
         discovery_info = self._discovery_info
-
         if user_input is not None:
             return self.async_create_entry(
                 title=discovery_info.name,
@@ -77,8 +102,6 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_NAME: discovery_info.name,
                 },
             )
-
-        # Show confirmation form for Hello Fairy device
         return self.async_show_form(
             step_id="bluetooth_confirm",
             description_placeholders={
@@ -87,15 +110,110 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
             },
         )
 
+    def _group_schema(
+        self, candidates: dict[str, str], name: str, members: list[str]
+    ) -> vol.Schema:
+        return vol.Schema(
+            {
+                vol.Optional(CONF_NAME, default=name): cv.string,
+                vol.Required("members", default=members): cv.multi_select(candidates),
+            }
+        )
+
+    async def async_step_group(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Select the curtains that form the virtual group."""
+        candidates = self._member_candidates()
+        if not candidates:
+            return self.async_abort(reason="no_curtains_configured")
+        if user_input is not None:
+            members = [str(address).strip().upper() for address in user_input["members"]]
+            if len(set(members)) != len(members):
+                return self.async_show_form(
+                    step_id="group",
+                    errors={"members": "duplicate_members"},
+                    data_schema=self._group_schema(candidates, self._group_name, members),
+                )
+            self._group_name = user_input.get(CONF_NAME, DEFAULT_GROUP_NAME)
+            self._group_members = members
+            return await self.async_step_group_order()
+        return self.async_show_form(
+            step_id="group",
+            data_schema=self._group_schema(candidates, DEFAULT_GROUP_NAME, []),
+        )
+
+    async def async_step_group_order(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Choose left-to-right order for the selected curtains."""
+        members = self._group_members
+        if user_input is not None:
+            ordered = sorted(
+                members,
+                key=lambda address: int(user_input[f"order_{address}"]),
+            )
+            return await self._finish_group(ordered)
+        schema = vol.Schema(
+            {
+                vol.Required(f"order_{address}", default=index + 1): vol.All(
+                    vol.Coerce(int), vol.Range(min=1, max=len(members))
+                )
+                for index, address in enumerate(members)
+            }
+        )
+        return self.async_show_form(step_id="group_order", data_schema=schema)
+
+    async def _finish_group(self, ordered: list[str]) -> FlowResult:
+        data = {
+            "entry_type": ENTRY_TYPE_GROUP,
+            CONF_NAME: self._group_name,
+            "members": ordered,
+        }
+        if self._reconfigure_target is not None:
+            return self.async_update_reload_and_abort(self._reconfigure_target, data=data)
+        await self.async_set_unique_id(self._group_unique_id(ordered))
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(title=self._group_name, data=data)
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Reconfigure a virtual group's membership and ordering."""
+        entry = self._get_reconfigure_entry()
+        if entry.data.get("entry_type") != ENTRY_TYPE_GROUP:
+            return self.async_abort(reason="not_group")
+        self._reconfigure_target = entry
+        self._group_name = entry.data.get(CONF_NAME, DEFAULT_GROUP_NAME)
+        candidates = self._member_candidates(exclude_entry_id=entry.entry_id)
+        if user_input is not None:
+            members = [str(address).strip().upper() for address in user_input["members"]]
+            if len(set(members)) != len(members):
+                return self.async_show_form(
+                    step_id="reconfigure",
+                    errors={"members": "duplicate_members"},
+                    data_schema=self._group_schema(candidates, self._group_name, members),
+                )
+            for other in self._async_current_entries():
+                if (
+                    other.entry_id != entry.entry_id
+                    and other.data.get("entry_type") == ENTRY_TYPE_GROUP
+                    and sorted(other.data.get("members", [])) == sorted(members)
+                ):
+                    return self.async_abort(reason="already_configured")
+            self._group_name = user_input.get(CONF_NAME, self._group_name)
+            self._group_members = members
+            return await self.async_step_group_order()
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self._group_schema(
+                candidates, self._group_name, list(entry.data.get("members", []))
+            ),
+        )
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
-        """Expose ordered native-group membership in the config UI."""
+        """Keep the legacy per-device options flow for compatibility."""
         return HelloFairyOptionsFlow()
 
 
 class HelloFairyOptionsFlow(OptionsFlow):
-    """Persist ordered group membership without inventing native behaviour."""
+    """Legacy per-device group membership (superseded by virtual group entries)."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         if user_input is not None:

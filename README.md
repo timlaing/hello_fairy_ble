@@ -199,6 +199,14 @@ The `hello_fairy_ble.native_text` action uploads short text through the controll
 - A 95-byte DA packet capacity check runs on the active HA proxy connection before any write; there is no small-packet fallback and no automatic replay of an uncertain transfer.
 - Images are static only. No animation upload, frame sequencing, playlist, editor or URL fetching is added.
 
+## Virtual curtain groups
+
+Create a group with **Settings → Devices & services → Add Integration → Hello Fairy Bluetooth Lights → Add a curtain group (virtual device)**. Select the already-added curtains, then set their left-to-right order in the next step. **Reconfigure** the group entry later to change membership or ordering.
+
+The group appears as its own device with a light entity and picture **direction**, **speed** and **brightness** number entities. Each change retransmits the complete captured D8 picture configuration to all members and reports partial failures rather than whole-group success. The native group command (`20`) is reapplied after setup/reload once the profile is verified.
+
+The older `hello_fairy_ble.curtain_configure_group` service and per-device options flow remain for compatibility, but the virtual group entry is the preferred method.
+
 ## Contributing
 
 This integration is based on the protocol reverse-engineering work originally from my [`fairy.yaml` ESPHome configuration](https://community.home-assistant.io/t/control-hello-fairy-ble-string-lights-with-esphome). Contributions and improvements are welcome!
