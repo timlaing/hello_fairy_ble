@@ -267,6 +267,10 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
             mode, sensitivity, brightness, hue, saturation, auto_color
         )
 
+    async def upload_static_frame(self, frame: list[int]) -> None:
+        await self._api.upload_static_frame(frame)
+        self._async_push_data()
+
     async def set_native_text(self, text: str, colour: tuple[int, int, int]) -> None:
         await self._api.set_native_text(text, colour)
         self._async_push_data()

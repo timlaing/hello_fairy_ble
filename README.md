@@ -190,6 +190,15 @@ The `hello_fairy_ble.native_text` action uploads short text through the controll
 - Only per-curtain native text is implemented. Native spanning text across grouped curtains has no captured evidence and is not claimed.
 - Successful action completion means all four writes and the D3 acknowledgement completed; visible glyph output still requires V2 physical acceptance.
 
+## Static curtain images (V3)
+
+`hello_fairy_ble.static_image` uploads one static 20x20 image using the captured A6/D0/DA sequence: 13 packets of 30 pixel records plus one final packet of 10, addressing all 400 pixels exactly once. `hello_fairy_ble.static_group_image` splits a 40x20 canvas into two ordered 20x20 tiles and uploads them sequentially.
+
+- Provide 400 (or 800 for the group) protocol colour bytes, or RGB triples that are converted to the controller's one-byte hue/white/off format.
+- Optional rotation/flip corrections are applied once before column-major wire addressing.
+- A 95-byte DA packet capacity check runs on the active HA proxy connection before any write; there is no small-packet fallback and no automatic replay of an uncertain transfer.
+- Images are static only. No animation upload, frame sequencing, playlist, editor or URL fetching is added.
+
 ## Contributing
 
 This integration is based on the protocol reverse-engineering work originally from my [`fairy.yaml` ESPHome configuration](https://community.home-assistant.io/t/control-hello-fairy-ble-string-lights-with-esphome). Contributions and improvements are welcome!

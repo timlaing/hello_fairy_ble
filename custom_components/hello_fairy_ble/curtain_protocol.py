@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from .native_effects import build_music_command
+from .pixel_protocol import rgb_to_pixel_byte
 
 # (model, firmware, led_count, columns, rows, diy_type)
 LEGACY_PROFILE = ("25025", "4.6.0", 400, 20, 20, 3)
@@ -34,6 +35,9 @@ OP_BUILTIN_PICTURE = 0xD8
 OP_FLIP = 0xE0
 OP_NATIVE_TEXT_CONFIG = 0xD3
 OP_NATIVE_TEXT = 0xDD
+OP_STATIC_INIT = 0xD0
+OP_STATIC_DATA = 0xDA
+OP_PALETTE = 0xA6
 
 # Opcodes whose BSL78A outgoing frames end in a captured fixed BB terminator.
 _FIXED_BB = frozenset(
@@ -47,10 +51,12 @@ _FIXED_BB = frozenset(
         OP_BUILTIN_PICTURE,
         OP_NATIVE_TEXT_CONFIG,
         OP_NATIVE_TEXT,
+        OP_STATIC_INIT,
+        OP_STATIC_DATA,
     }
 )
 # Opcodes that still use an additive checksum on BSL78A outgoing frames.
-_SELECTIVE = frozenset({OP_STATUS, OP_REMOTE, OP_FLIP})
+_SELECTIVE = frozenset({OP_STATUS, OP_REMOTE, OP_FLIP, OP_PALETTE})
 # Other operation values observed in the individual-control captures.
 _OTHER_KNOWN = frozenset({0x0A, 0x04, 0x06, 0x07})
 
@@ -294,6 +300,105 @@ def text_config(colour: tuple[int, int, int] | list[int]) -> list[int]:
     if triplet not in CAPTURED_TEXT_COLOURS:
         raise ValueError("display colour is not one of the captured D3 configurations")
     return _command(OP_NATIVE_TEXT_CONFIG, [*TEXT_FIXED_FIELDS, *triplet])
+
+
+# Captured static-image transfer from custom-picture.pklg.
+STATIC_PIXELS = 400
+STATIC_RECORDS_PER_PACKET = 30
+STATIC_SLOT = 0
+PALETTE_VALUES = bytes(range(0xB2))  # A6 payload 00..B1, additive trailer 8B
+STATIC_INIT_FIELDS = (0x00, 0x64, 0x46, 0x06)
+STATIC_BEGIN_FIELDS = (0x0A, 0x64, 0x64, 0x03)
+STATIC_PREPARE_FIELDS = (0x0A, 0x64, 0x64, 0x00)
+STATIC_COMMIT_FIELDS = (0x0A, 0x64, 0x64, 0x04)
+STATIC_APPLY_FIELDS = (0x0A, 0x64, 0x64, 0x01)
+STATIC_FINAL_FIELDS = (0x00, 0x64, 0x46, 0x05)
+
+
+def palette_command() -> list[int]:
+    """Captured A6 palette frame; it uses an additive checksum, not BB."""
+    return _command(OP_PALETTE, list(PALETTE_VALUES))
+
+
+def static_init() -> list[int]:
+    return _command(OP_STATIC_INIT, list(STATIC_INIT_FIELDS))
+
+
+def static_begin() -> list[int]:
+    return _command(OP_STATIC_INIT, list(STATIC_BEGIN_FIELDS))
+
+
+def static_prepare() -> list[int]:
+    return _command(OP_STATIC_INIT, list(STATIC_PREPARE_FIELDS))
+
+
+def static_commit() -> list[int]:
+    return _command(OP_STATIC_INIT, list(STATIC_COMMIT_FIELDS))
+
+
+def static_apply() -> list[int]:
+    return _command(OP_STATIC_INIT, list(STATIC_APPLY_FIELDS))
+
+
+def static_final() -> list[int]:
+    return _command(OP_STATIC_INIT, list(STATIC_FINAL_FIELDS))
+
+
+def validate_static_pixels(frame: Sequence[int]) -> list[int]:
+    """Validate one complete 20x20 row-major frame of protocol colour bytes."""
+    if len(frame) != STATIC_PIXELS:
+        raise ValueError(f"static frame must contain exactly {STATIC_PIXELS} pixels")
+    result: list[int] = []
+    for value in frame:
+        if type(value) is not int or not (0 <= value <= 180 or value in (254, 255)):
+            raise ValueError("static pixel must be 0..180, 254 (off) or 255 (white)")
+        result.append(value)
+    return result
+
+
+def static_colour(r: int, g: int, b: int) -> int:
+    """Convert RGB to the captured one-byte hue/white/off representation."""
+    return rgb_to_pixel_byte(r, g, b)
+
+
+def frame_to_wire(frame: Sequence[int]) -> list[int]:
+    """Convert one row-major tile to the controller's column-major addressing."""
+    pixels = validate_static_pixels(frame)
+    return [pixels[(index % 20) * 20 + index // 20] for index in range(STATIC_PIXELS)]
+
+
+def static_data_packets(frame: Sequence[int]) -> list[list[int]]:
+    """Build the captured 13x30 + 10 record DA packets for one complete frame."""
+    wire = frame_to_wire(frame)
+    packets: list[list[int]] = []
+    for start in range(0, STATIC_PIXELS, STATIC_RECORDS_PER_PACKET):
+        chunk = wire[start : start + STATIC_RECORDS_PER_PACKET]
+        payload = [STATIC_SLOT]
+        for offset, colour in enumerate(chunk):
+            index = start + offset
+            payload.extend((index >> 8, index & 0xFF, colour))
+        packets.append(_command(OP_STATIC_DATA, payload))
+    return packets
+
+
+def decode_static_packet(data: bytes) -> dict | None:
+    """Decode a captured DA packet, accepting either BB or additive trailers."""
+    if (
+        len(data) < 7
+        or data[0] != 0xAA
+        or data[1] != OP_STATIC_DATA
+        or data[2] != len(data) - 4
+        or data[-1] not in (0xBB, sum(data[:-1]) & 0xFF)
+    ):
+        return None
+    payload = data[3:-1]
+    if (len(payload) - 1) % 3:
+        return None
+    records = [
+        (int.from_bytes(payload[i : i + 2], "big"), payload[i + 2])
+        for i in range(1, len(payload), 3)
+    ]
+    return {"slot": payload[0], "records": records}
 
 
 def decode_builtin_picture(data: bytes) -> dict | None:

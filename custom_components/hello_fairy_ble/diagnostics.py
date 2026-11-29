@@ -47,6 +47,9 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
         }
     upload = snapshot.get("last_upload") or {}
     result["last_upload_kind"] = upload.get("kind")
+    static_upload = getattr(getattr(coordinator, "_api", None), "_last_static_upload", None)
+    if static_upload is not None:
+        result["last_static_upload"] = static_upload
     api = getattr(coordinator, "_api", None)
     client = getattr(api, "_client", None)
     result["transport"] = {

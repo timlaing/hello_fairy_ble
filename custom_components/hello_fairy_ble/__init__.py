@@ -23,7 +23,9 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .coordinator import HelloFairyCoordinator
+from .curtain_protocol import static_colour
 from .diy_controls import build_playback_commands
+from .orientation import transform_frame, validate_orientation
 from .pixel_protocol import (
     MATRIX_HEIGHT,
     MATRIX_WIDTH,
@@ -57,6 +59,8 @@ SERVICE_CURTAIN_CLOCK = "curtain_sync_clock"
 SERVICE_CURTAIN_PICTURE = "curtain_set_builtin_picture"
 SERVICE_CURTAIN_MUSIC = "curtain_set_music"
 SERVICE_NATIVE_TEXT = "native_text"
+SERVICE_STATIC_IMAGE = "static_image"
+SERVICE_STATIC_GROUP_IMAGE = "static_group_image"
 SERVICE_CURTAIN_GROUP = "curtain_configure_group"
 SERVICE_CURTAIN_UNGROUP = "curtain_release_group"
 
@@ -136,6 +140,33 @@ CURTAIN_MUSIC_SCHEMA = vol.Schema(
         vol.Required("auto_color"): cv.boolean,
     }
 )
+_RGB_TRIPLE = vol.All(cv.ensure_list, vol.Length(min=3, max=3), [vol.Coerce(int)])
+
+STATIC_IMAGE_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_ADDRESS): cv.string,
+        vol.Exclusive("pixels", "image"): vol.All(
+            cv.ensure_list, vol.Length(min=400, max=400), [vol.Coerce(int)]
+        ),
+        vol.Exclusive("rgb", "image"): vol.All(
+            cv.ensure_list, vol.Length(min=400, max=400), [_RGB_TRIPLE]
+        ),
+        vol.Optional("orientation"): vol.Schema(dict),
+    }
+)
+STATIC_GROUP_IMAGE_SCHEMA = vol.Schema(
+    {
+        vol.Required("addresses"): vol.All(cv.ensure_list, vol.Length(min=1, max=8)),
+        vol.Exclusive("pixels", "image"): vol.All(
+            cv.ensure_list, vol.Length(min=800, max=800), [vol.Coerce(int)]
+        ),
+        vol.Exclusive("rgb", "image"): vol.All(
+            cv.ensure_list, vol.Length(min=800, max=800), [_RGB_TRIPLE]
+        ),
+        vol.Optional("orientations"): [vol.Schema(dict)],
+    }
+)
+
 NATIVE_TEXT_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_ADDRESS): cv.string,
@@ -178,6 +209,15 @@ def _coordinator_for_address(hass: HomeAssistant, address: str) -> HelloFairyCoo
     raise ValueError(
         f"Hello Fairy device {address!r} is not configured. Add it in Settings > Devices & services first."
     )
+
+
+def _static_pixels(data: dict, count: int) -> list[int]:
+    """Convert bounded RGB triples or protocol colour bytes to one frame."""
+    if "rgb" in data:
+        return [static_colour(*triple) for triple in data["rgb"]]
+    if "pixels" in data:
+        return list(data["pixels"])
+    raise ValueError("provide exactly one of pixels or rgb")
 
 
 def _normalize_color(value: Any) -> int:
@@ -399,6 +439,39 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         await coordinator.set_native_text(call.data["text"], tuple(call.data["colour"]))
 
     @_service_handler
+    async def handle_static_image(call: ServiceCall) -> None:
+        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+        frame = _static_pixels(call.data, 400)
+        orientation = validate_orientation(call.data.get("orientation"))
+        await coordinator.upload_static_frame(transform_frame(frame, orientation))
+
+    @_service_handler
+    async def handle_static_group_image(call: ServiceCall) -> None:
+        addresses = [address.strip().upper() for address in call.data["addresses"]]
+        if len(set(addresses)) != len(addresses):
+            raise ServiceValidationError("Group members must be distinct devices")
+        if len(addresses) != 2:
+            raise ValueError("the captured group canvas supports exactly two curtains")
+        # 40x20 row-major canvas: schema enforces exactly 800 colour values.
+        canvas = _static_pixels(call.data, 800)
+        frames = split_virtual_frame(canvas, 2)
+        orientations = call.data.get("orientations", [{} for _ in addresses])
+        if len(orientations) != len(addresses):
+            raise ValueError("orientations must match the address count")
+        completed: list[str] = []
+        for role, (address, tile) in enumerate(zip(addresses, frames)):
+            coordinator = _coordinator_for_address(hass, address)
+            corrected = transform_frame(tile, validate_orientation(orientations[role]))
+            try:
+                await coordinator.upload_static_frame(corrected)
+            except Exception as err:
+                raise ServiceValidationError(
+                    f"Static group upload partially completed; sent to {completed}; "
+                    f"failed at {address}: {err}"
+                ) from err
+            completed.append(address)
+
+    @_service_handler
     async def handle_curtain_group(call: ServiceCall) -> None:
         addresses = [address.strip().upper() for address in call.data["addresses"]]
         if len(set(addresses)) != len(addresses):
@@ -457,6 +530,15 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_NATIVE_TEXT, handle_native_text, schema=NATIVE_TEXT_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_STATIC_IMAGE, handle_static_image, schema=STATIC_IMAGE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_STATIC_GROUP_IMAGE,
+        handle_static_group_image,
+        schema=STATIC_GROUP_IMAGE_SCHEMA,
     )
     hass.services.async_register(
         DOMAIN, SERVICE_CURTAIN_GROUP, handle_curtain_group, schema=CURTAIN_GROUP_SCHEMA

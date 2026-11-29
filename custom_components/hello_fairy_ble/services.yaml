@@ -527,6 +527,69 @@ native_text:
       selector:
         object:
 
+static_image:
+  name: Display static curtain image
+  description: >-
+    Upload one static 20x20 image through the captured D0/A6/DA sequence. No
+    animation, playback or automatic frame replacement is created. Provide
+    either 400 protocol colour bytes or 400 RGB triples.
+  fields:
+    address:
+      name: Bluetooth address
+      required: true
+      selector:
+        text:
+    pixels:
+      name: Protocol colour bytes
+      description: 400 values; 0..180 hue/2, 254 off, 255 white.
+      required: false
+      selector:
+        object:
+    rgb:
+      name: RGB triples
+      description: 400 [r,g,b] triples converted to the controller colour byte.
+      required: false
+      selector:
+        object:
+    orientation:
+      name: Installation correction
+      description: Optional rotation and flips applied once before wire addressing.
+      required: false
+      selector:
+        object:
+
+static_group_image:
+  name: Display static image across a curtain group
+  description: >-
+    Split one 40x20 row-major canvas into two ordered 20x20 tiles and upload
+    each as a static image. Members are written sequentially; a failed member
+    reports a partial outcome. No claim of simultaneous display is made.
+  fields:
+    addresses:
+      name: Ordered curtain addresses
+      required: true
+      example: ["AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02"]
+      selector:
+        object:
+    pixels:
+      name: Protocol colour bytes
+      description: 800 values for the 40x20 canvas.
+      required: false
+      selector:
+        object:
+    rgb:
+      name: RGB triples
+      description: 800 [r,g,b] triples for the 40x20 canvas.
+      required: false
+      selector:
+        object:
+    orientations:
+      name: Per-curtain installation corrections
+      description: Optional list of two orientation objects in address order.
+      required: false
+      selector:
+        object:
+
 curtain_configure_group:
   name: Configure native curtain group
   description: >-

@@ -46,6 +46,8 @@
         }
     },
     "services": {
+        "static_image": { "name": "Statives Gardinenbild anzeigen", "description": "Ein statisches 20x20-Bild übertragen." },
+        "static_group_image": { "name": "Statisches Bild über Gardinengruppe", "description": "Eine 40x20-Fläche in zwei geordnete Kacheln teilen." },
         "native_text": { "name": "Nativen Gardinentext anzeigen", "description": "Kurzen Text über den nativen DD/D3-Textpfad übertragen." }
     }
 }

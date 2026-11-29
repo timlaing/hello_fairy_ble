@@ -46,6 +46,8 @@
         }
     },
     "services": {
+        "static_image": { "name": "Mostrar imagen estática de cortina", "description": "Subir una imagen estática de 20x20." },
+        "static_group_image": { "name": "Mostrar imagen estática en grupo", "description": "Dividir un lienzo de 40x20 en dos mosaicos ordenados." },
         "native_text": { "name": "Mostrar texto nativo de cortina", "description": "Subir texto corto mediante la ruta nativa DD/D3." }
     }
 }

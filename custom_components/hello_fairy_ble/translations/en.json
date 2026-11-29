@@ -61,6 +61,8 @@
         }
     },
     "services": {
+        "static_image": { "name": "Display static curtain image", "description": "Upload one static 20x20 image." },
+        "static_group_image": { "name": "Display static image across a curtain group", "description": "Split one 40x20 canvas into two ordered tiles." },
         "native_text": { "name": "Display native curtain text", "description": "Upload short text through the native DD/D3 text path." },
         "curtain_sync_clock": { "name": "Sync curtain clock", "description": "Explicitly synchronise the clock on a captured BSL78A curtain." },
         "curtain_set_builtin_picture": { "name": "Select built-in curtain picture", "description": "Select a built-in picture by captured numeric fields." },

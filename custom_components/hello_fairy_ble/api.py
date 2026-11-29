@@ -48,6 +48,14 @@ from .curtain_protocol import (
     group_release,
     is_bsl78a,
     music_command,
+    palette_command,
+    static_apply,
+    static_begin,
+    static_commit,
+    static_data_packets,
+    static_final,
+    static_init,
+    static_prepare,
     text_activate,
     text_config,
     text_payload,
@@ -89,6 +97,10 @@ CACHED_CONNECT_TIMEOUT = 15.0
 UNCACHED_CONNECT_TIMEOUT = 25.0  # Uncached GATT discovery over ESPHome proxies needs extra margin.
 REQUIRED_DA_BYTES = 242  # AA DA EE 01 + 79 indexed triplets + checksum
 REQUIRED_ATT_MTU = REQUIRED_DA_BYTES + 3
+# Captured BSL78A static transfer uses 95-byte DA packets, not the legacy 242-byte path.
+REQUIRED_STATIC_DA_BYTES = 95
+REQUIRED_STATIC_ATT_MTU = REQUIRED_STATIC_DA_BYTES + 3
+STATIC_DA_DELAY = 0.05  # Captured DA writes were 50..100 ms apart.
 MAX_CONCURRENT_CONNECTIONS = 2
 _ACTIVITY_SEQ = itertools.count(1)
 
@@ -274,6 +286,7 @@ class HelloFairyAPI(NativeControls):
         self.requested_remote: bool | None = None
         self.requested_picture: dict | None = None
         self.requested_native_text: dict | None = None
+        self._last_static_upload: dict | None = None
         self.native_group: dict | None = None
 
     @property
@@ -855,6 +868,77 @@ class HelloFairyAPI(NativeControls):
         self.requested_native_text = {
             "code_units": len(text),
             "colour": tuple(colour),
+            "confirmed": False,
+        }
+
+    def _check_static_capacity_locked(self) -> str:
+        """Check the exact HA-managed connection before any static write."""
+        assert self._client is not None
+        source = getattr(getattr(self._client, "_connected_scanner", None), "source", None)
+        if source is None:
+            raise RuntimeError(
+                "Static upload preflight: active HA adapter/proxy source unavailable; no writes sent"
+            )
+        char = self._client.services.get_characteristic(COMMAND_CHARACTERISTIC_UUID)
+        if char is None or "write-without-response" not in char.properties:
+            raise RuntimeError("Static upload preflight: command characteristic unusable")
+        try:
+            mtu = self._client.mtu_size
+            capacity = char.max_write_without_response_size
+        except (AttributeError, NotImplementedError) as err:
+            raise RuntimeError("Static upload preflight: transport capacity unavailable") from err
+        if (
+            not isinstance(mtu, int)
+            or mtu < REQUIRED_STATIC_ATT_MTU
+            or not isinstance(capacity, int)
+            or capacity < REQUIRED_STATIC_DA_BYTES
+        ):
+            raise RuntimeError(
+                f"Static upload blocked before D0/DA: mtu={mtu}, capacity={capacity}; "
+                f"need MTU >= {REQUIRED_STATIC_ATT_MTU} and value >= {REQUIRED_STATIC_DA_BYTES}. "
+                "No small-packet fallback and no speculative retry."
+            )
+        return source
+
+    async def upload_static_frame(self, frame: Sequence[int]) -> None:
+        """Upload one static 20x20 frame using the captured D0/A6/DA sequence.
+
+        No animation is created. Every 400-address frame is written exactly
+        once; an ambiguous failure is returned to the caller without replay.
+        """
+        if not is_bsl78a(self._device_info):
+            raise ValueError("Static upload requires the captured BSL78A / 4.5.1 profile")
+        data_packets = static_data_packets(frame)
+        async with self._command_lock:
+            await self._ensure_connected()
+            await self._acquire_real_mtu_locked()
+            self._check_static_capacity_locked()
+            control_sequence = (
+                palette_command(),
+                static_init(),
+                static_begin(),
+                static_prepare(),
+            )
+            for command in control_sequence:
+                # The A6 acknowledgement is five bytes and is not an ACK frame;
+                # it is never waited on. D0 ACKs are 4-byte checksummed frames.
+                expect_ack = command[1] != 0xA6
+                await self._write_packet_locked(
+                    frame_curtain(command, bsl78a=True), expect_ack=expect_ack
+                )
+            for packet in data_packets:
+                await self._write_packet_locked(
+                    frame_curtain(packet, bsl78a=True), expect_ack=False
+                )
+                await asyncio.sleep(STATIC_DA_DELAY)
+            for command in (static_commit(), static_apply(), palette_command(), static_final()):
+                expect_ack = command[1] != 0xA6
+                await self._write_packet_locked(
+                    frame_curtain(command, bsl78a=True), expect_ack=expect_ack
+                )
+        self._last_static_upload = {
+            "pixels": len(frame),
+            "packets": len(data_packets),
             "confirmed": False,
         }
 
