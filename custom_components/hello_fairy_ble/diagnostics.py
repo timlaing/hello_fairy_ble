@@ -31,6 +31,18 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     }
     result["diy_supported"] = bool(snapshot.get("diy_supported"))
     result["pixel_readback"] = False
+    controls = getattr(coordinator, "curtain_controls", None)
+    if controls is not None:
+        result["requested_curtain_controls"] = {
+            "flip_requested": bool(controls.get("flip"))
+            if controls.get("flip") is not None
+            else None,
+            "remote_requested": bool(controls.get("remote"))
+            if controls.get("remote") is not None
+            else None,
+            "picture": controls.get("picture"),
+            "group_role": (controls.get("group") or {}).get("role"),
+        }
     upload = snapshot.get("last_upload") or {}
     result["last_upload_kind"] = upload.get("kind")
     api = getattr(coordinator, "_api", None)

@@ -19,6 +19,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .coordinator import HelloFairyCoordinator
@@ -38,7 +39,12 @@ _LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-PLATFORMS: list[Platform] = [Platform.LIGHT, Platform.NUMBER, Platform.BUTTON]
+PLATFORMS: list[Platform] = [
+    Platform.LIGHT,
+    Platform.NUMBER,
+    Platform.BUTTON,
+    Platform.SWITCH,
+]
 
 SERVICE_ENTER_DRAW_MODE = "enter_draw_mode"
 SERVICE_CLEAR_MATRIX = "clear_matrix"
@@ -47,6 +53,11 @@ SERVICE_SET_FRAME = "set_frame"
 SERVICE_SET_VIRTUAL_FRAME = "set_virtual_frame"
 SERVICE_TEST_PATTERN = "test_pattern"
 SERVICE_REFRESH_STATUS = "refresh_status"
+SERVICE_CURTAIN_CLOCK = "curtain_sync_clock"
+SERVICE_CURTAIN_PICTURE = "curtain_set_builtin_picture"
+SERVICE_CURTAIN_MUSIC = "curtain_set_music"
+SERVICE_CURTAIN_GROUP = "curtain_configure_group"
+SERVICE_CURTAIN_UNGROUP = "curtain_release_group"
 
 ATTR_ADDRESS = "address"
 ATTR_ADDRESSES = "addresses"
@@ -95,6 +106,39 @@ PLAYBACK_SCHEMA = vol.Schema(
     }
 )
 TEST_PATTERN_SCHEMA = vol.Schema({vol.Required(ATTR_ADDRESS): cv.string})
+CURTAIN_CLOCK_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_ADDRESS): cv.string,
+        vol.Optional("epoch"): vol.All(vol.Coerce(int), vol.Range(min=0, max=0xFFFFFFFF)),
+        vol.Optional("sign"): vol.In((0, 1)),
+        vol.Optional("offset_minutes"): vol.All(vol.Coerce(int), vol.Range(min=0, max=1439)),
+    }
+)
+CURTAIN_PICTURE_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_ADDRESS): cv.string,
+        vol.Required("primary"): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+        vol.Required("variant"): vol.All(vol.Coerce(int), vol.Range(min=0, max=65535)),
+        vol.Required("parameter"): vol.All(vol.Coerce(int), vol.Range(min=0, max=65535)),
+    }
+)
+CURTAIN_MUSIC_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_ADDRESS): cv.string,
+        vol.Required("mode"): vol.All(vol.Coerce(int), vol.Range(min=1, max=4)),
+        vol.Required("sensitivity"): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
+        vol.Required("brightness"): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
+        vol.Required("hue"): vol.All(vol.Coerce(int), vol.Range(min=0, max=360)),
+        vol.Required("saturation"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Required("auto_color"): cv.boolean,
+    }
+)
+CURTAIN_GROUP_SCHEMA = vol.Schema(
+    {
+        vol.Required("addresses"): vol.All(cv.ensure_list, vol.Length(min=1, max=8)),
+        vol.Optional("flag"): vol.In((0, 1)),
+    }
+)
 
 
 @dataclass
@@ -300,6 +344,101 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
         await coordinator.request_status()
 
+    @_service_handler
+    async def handle_curtain_clock(call: ServiceCall) -> None:
+        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+        epoch = call.data.get("epoch")
+        if epoch is None:
+            epoch = int(dt_util.utcnow().timestamp())
+        await coordinator.sync_curtain_clock(
+            epoch,
+            sign=call.data.get("sign", 0),
+            offset_minutes=call.data.get("offset_minutes", 0),
+        )
+
+    @_service_handler
+    async def handle_curtain_picture(call: ServiceCall) -> None:
+        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+        await coordinator.set_builtin_picture(
+            call.data["primary"], call.data["variant"], call.data["parameter"]
+        )
+
+    @_service_handler
+    async def handle_curtain_music(call: ServiceCall) -> None:
+        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+        await coordinator.set_curtain_music(
+            call.data["mode"],
+            call.data["sensitivity"],
+            call.data["brightness"],
+            call.data["hue"],
+            call.data["saturation"],
+            call.data["auto_color"],
+        )
+
+    @_service_handler
+    async def handle_curtain_group(call: ServiceCall) -> None:
+        addresses = [address.strip().upper() for address in call.data["addresses"]]
+        if len(set(addresses)) != len(addresses):
+            raise ServiceValidationError("Group members must be distinct devices")
+        coordinators = [_coordinator_for_address(hass, address) for address in addresses]
+        flag = call.data.get("flag", 1)
+        # Stable input order defines roles; members are configured sequentially
+        # so the shared proxy connection slots are never over-subscribed.
+        completed: list[str] = []
+        for role, member in enumerate(coordinators):
+            try:
+                await member.configure_native_group(role, len(coordinators), flag)
+            except Exception as err:
+                raise ServiceValidationError(
+                    f"Native group partially configured; completed {completed}; "
+                    f"failed at {addresses[role]}: {err}"
+                ) from err
+            completed.append(addresses[role])
+        for member in coordinators:
+            entry = getattr(member, "config_entry", None)
+            if entry is not None:
+                hass.config_entries.async_update_entry(
+                    entry,
+                    options={**entry.options, "group_members": addresses},
+                )
+
+    @_service_handler
+    async def handle_curtain_ungroup(call: ServiceCall) -> None:
+        addresses = [address.strip().upper() for address in call.data["addresses"]]
+        completed: list[str] = []
+        for address in addresses:
+            coordinator = _coordinator_for_address(hass, address)
+            try:
+                await coordinator.release_native_group()
+            except Exception as err:
+                raise ServiceValidationError(
+                    f"Native group partially released; completed {completed}; "
+                    f"failed at {address}: {err}"
+                ) from err
+            completed.append(address)
+            entry = getattr(coordinator, "config_entry", None)
+            if entry is not None and entry.options.get("group_members"):
+                hass.config_entries.async_update_entry(
+                    entry,
+                    options={**entry.options, "group_members": []},
+                )
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_CURTAIN_CLOCK, handle_curtain_clock, schema=CURTAIN_CLOCK_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_CURTAIN_PICTURE, handle_curtain_picture, schema=CURTAIN_PICTURE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_CURTAIN_MUSIC, handle_curtain_music, schema=CURTAIN_MUSIC_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_CURTAIN_GROUP, handle_curtain_group, schema=CURTAIN_GROUP_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_CURTAIN_UNGROUP, handle_curtain_ungroup, schema=CURTAIN_GROUP_SCHEMA
+    )
+
     hass.services.async_register(
         DOMAIN, SERVICE_ENTER_DRAW_MODE, handle_enter_draw_mode, schema=ADDRESS_SCHEMA
     )
@@ -348,6 +487,14 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
 
     cancel_update_listener = config_entry.add_update_listener(_async_update_listener)
     config_entry.runtime_data = RuntimeData(coordinator, cancel_update_listener)
+
+    members = [
+        str(member).strip().upper() for member in config_entry.options.get("group_members", [])
+    ]
+    if config_entry.data.get("address", "").upper() in members and hasattr(
+        coordinator, "async_maybe_reapply_group"
+    ):
+        hass.async_create_task(coordinator.async_maybe_reapply_group())
 
     try:
         await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)

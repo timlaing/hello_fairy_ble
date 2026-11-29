@@ -16,6 +16,16 @@
         "abort": {
             "already_configured": "Device is already configured",
             "no_devices_found": "No Hello Fairy devices found"
+        },
+        "options": {
+            "step": {
+                "init": {
+                    "title": "Native curtain group",
+                    "description": "List configured curtains in left-to-right order. Leave empty for no group.",
+                    "data": { "group_members": "Ordered curtain addresses" }
+                }
+            },
+            "error": { "duplicate_members": "Each curtain may appear only once" }
         }
     },
     "entity": {
@@ -27,7 +37,33 @@
         "number": {
             "preset": {
                 "name": "Preset"
+            },
+            "picture_primary": { "name": "Picture primary field" },
+            "picture_variant": { "name": "Picture variant field" },
+            "picture_direction": { "name": "Picture direction field" }
+        },
+        "switch": {
+            "flip": {
+                "name": "Image flip",
+                "state_attributes": {
+                    "device_confirmed": { "name": "Device confirmed" },
+                    "state_source": { "name": "State source" }
+                }
+            },
+            "remote": {
+                "name": "Physical remote",
+                "state_attributes": {
+                    "device_confirmed": { "name": "Device confirmed" },
+                    "state_source": { "name": "State source" }
+                }
             }
         }
+    },
+    "services": {
+        "curtain_sync_clock": { "name": "Sync curtain clock", "description": "Explicitly synchronise the clock on a captured BSL78A curtain." },
+        "curtain_set_builtin_picture": { "name": "Select built-in curtain picture", "description": "Select a built-in picture by captured numeric fields." },
+        "curtain_set_music": { "name": "Set curtain music style", "description": "Select a device-microphone music style on a captured BSL78A curtain." },
+        "curtain_configure_group": { "name": "Configure native curtain group", "description": "Configure ordered curtains as one native group." },
+        "curtain_release_group": { "name": "Release native curtain group", "description": "Leave the native group using the captured leave-group command." }
     }
 }

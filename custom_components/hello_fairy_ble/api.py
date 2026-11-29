@@ -41,6 +41,23 @@ from .const import (
     MODE_PRESET,
     NOTIFY_CHARACTERISTIC_UUID,
 )
+from .curtain_protocol import (
+    builtin_picture,
+    clock_sync,
+    group_assign,
+    group_release,
+    is_bsl78a,
+    music_command,
+)
+from .curtain_protocol import (
+    flip as build_flip,
+)
+from .curtain_protocol import (
+    frame as frame_curtain,
+)
+from .curtain_protocol import (
+    remote as build_remote,
+)
 from .diy_controls import build_playback_commands, decode_device_info, decode_status
 from .native import NativeControls
 from .native_capabilities import decode_extensions
@@ -247,10 +264,21 @@ class HelloFairyAPI(NativeControls):
         self.current_preset: int | None = None
         self.mode: int | None = None  # 1=color, 2=preset, 3=music
         self.available_effects = list(EFFECT_PRESETS.keys())
+        # Requested-only values for write-only curtain controls. They are never
+        # presented as device-confirmed state.
+        self.requested_flip: bool | None = None
+        self.requested_remote: bool | None = None
+        self.requested_picture: dict | None = None
+        self.native_group: dict | None = None
 
     @property
     def address(self):
         return self._ble_device.address if self._ble_device else None
+
+    @property
+    def curtain_profile_captured(self) -> bool:
+        """True when the active link reported the captured BSL78A profile."""
+        return is_bsl78a(self._device_info)
 
     @property
     def is_discovered(self) -> bool:
@@ -527,10 +555,21 @@ class HelloFairyAPI(NativeControls):
 
     async def _send_command(self, command: list[int]) -> None:
         """Send an existing AA-prefixed command and wait for its ACK."""
-        # Calculate and append checksum
-        packet = bytes([*command, self._calculate_checksum(command)])
+        # Legacy profiles keep the additive checksum. The captured BSL78A
+        # profile uses opcode-scoped framing; unknown opcodes fail closed.
+        packet = frame_curtain(command, bsl78a=is_bsl78a(self._device_info))
         async with self._command_lock:
             await self._write_packet_locked(packet, expect_ack=True)
+
+    async def _send_curtain_command(self, command: list[int], *, expect_ack: bool = True) -> None:
+        """Send a captured curtain command, gated to the exact BSL78A profile."""
+        if not is_bsl78a(self._device_info):
+            raise ValueError(
+                "Curtain-specific controls require the captured BSL78A / 4.5.1 profile"
+            )
+        packet = frame_curtain(command, bsl78a=True)
+        async with self._command_lock:
+            await self._write_packet_locked(packet, expect_ack=expect_ack)
 
     async def _handle_notification(self, characteristic: BleakGATTCharacteristic, data: bytearray):
         """Handle notifications from Hello Fairy device."""
@@ -734,6 +773,80 @@ class HelloFairyAPI(NativeControls):
             await self.set_preset(EFFECT_PRESETS[effect_name], brightness=brightness)
         else:
             _LOGGER.warning("Unknown effect: %s", effect_name)
+
+    # ---------------------------------------------------------------------
+    # Captured BSL78A curtain controls (V1 scope)
+    # ---------------------------------------------------------------------
+
+    async def set_flip(self, enabled: bool) -> None:
+        """Request image flip; the device only echoes the write, no readback."""
+        await self._send_curtain_command(build_flip(enabled), expect_ack=False)
+        self.requested_flip = bool(enabled)
+
+    async def set_remote(self, enabled: bool) -> None:
+        """Enable/disable the physical remote; write echo only, no readback."""
+        await self._send_curtain_command(build_remote(enabled), expect_ack=False)
+        self.requested_remote = bool(enabled)
+
+    async def set_builtin_picture(
+        self,
+        primary: int,
+        variant: int,
+        parameter: int,
+        *,
+        direction: int | None = None,
+        speed: int | None = None,
+    ) -> None:
+        """Select a built-in picture by captured numeric fields.
+
+        The physical meaning of ``parameter`` is not established for this
+        profile; callers must use bounded values from the capture set.
+        """
+        await self._send_curtain_command(
+            builtin_picture(primary, variant, parameter), expect_ack=False
+        )
+        self.requested_picture = {
+            "primary": primary,
+            "variant": variant,
+            "parameter": parameter,
+            "confirmed": False,
+        }
+        if direction is not None:
+            self.requested_picture["direction"] = direction
+        if speed is not None:
+            self.requested_picture["speed"] = speed
+
+    async def set_curtain_music(
+        self,
+        mode: int,
+        sensitivity: int,
+        brightness: int,
+        hue: int,
+        saturation: int,
+        auto_color: bool,
+    ) -> None:
+        """Select a device-microphone music style on the captured profile."""
+        await self._send_curtain_command(
+            music_command(mode, sensitivity, brightness, hue, saturation, auto_color)
+        )
+
+    async def sync_curtain_clock(
+        self, epoch_seconds: int, *, sign: int = 0, offset_minutes: int = 0
+    ) -> None:
+        """Explicit clock synchronisation using the captured BSL78A frame."""
+        await self._send_curtain_command(
+            clock_sync(epoch_seconds, sign=sign, offset_minutes=offset_minutes)
+        )
+
+    async def configure_native_group(self, role: int, count: int = 2, flag: int = 1) -> None:
+        """Configure this controller's native group role."""
+        await self._send_curtain_command(group_assign(role, count, flag), expect_ack=True)
+        self.native_group = {"role": role, "count": count, "flag": flag, "confirmed": False}
+
+    async def release_native_group(self) -> None:
+        """Leave the native group using the captured leave-group vector."""
+        await self._send_curtain_command(group_release(), expect_ack=True)
+        self.native_group = None
 
     # ---------------------------------------------------------------------
     # DIY / 20x20 curtain matrix support

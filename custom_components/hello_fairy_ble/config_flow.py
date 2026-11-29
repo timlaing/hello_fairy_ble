@@ -7,9 +7,11 @@ from homeassistant.components.bluetooth import (
     BluetoothServiceInfoBleak,
     async_discovered_service_info,
 )
-from homeassistant.config_entries import ConfigFlow
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
 from homeassistant.const import CONF_ADDRESS, CONF_NAME
+from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers import config_validation as cv
 
 from .const import DISCOVERY_NAMES, DOMAIN
 
@@ -83,4 +85,42 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
                 "name": discovery_info.name,
                 "address": discovery_info.address,
             },
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Expose ordered native-group membership in the config UI."""
+        return HelloFairyOptionsFlow()
+
+
+class HelloFairyOptionsFlow(OptionsFlow):
+    """Persist ordered group membership without inventing native behaviour."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        if user_input is not None:
+            members = [
+                str(address).strip().upper() for address in user_input.get("group_members", [])
+            ]
+            if len(set(members)) != len(members):
+                return self.async_show_form(
+                    step_id="init",
+                    errors={"group_members": "duplicate_members"},
+                    data_schema=self._schema(members),
+                )
+            return self.async_create_entry(title="", data={"group_members": members})
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self._schema(self.config_entry.options.get("group_members", [])),
+        )
+
+    @staticmethod
+    def _schema(members: list[str]) -> vol.Schema:
+        return vol.Schema(
+            {
+                vol.Optional("group_members", default=members): vol.All(
+                    cv.ensure_list, [cv.string], vol.Length(max=8)
+                )
+            }
         )

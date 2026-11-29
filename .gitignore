@@ -5,3 +5,10 @@ __pycache__/
 node_modules/
 test-results/
 .venv/
+.venv-366/
+
+# Local development/planning artefacts: never commit or publish these.
+/DEVELOPMENT_PLAN.md
+/EVIDENCE_REGISTER.md
+/SCOPE_GAP.md
+/tools/

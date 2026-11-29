@@ -16,6 +16,16 @@
         "abort": {
             "already_configured": "Gerät ist bereits konfiguriert",
             "no_devices_found": "Keine Hello Fairy Geräte gefunden"
+        },
+        "options": {
+            "step": {
+                "init": {
+                    "title": "Natives Gardinen-Gruppenmitglied",
+                    "description": "Konfigurierte Gardinen von links nach rechts auflisten. Leer lassen für keine Gruppe.",
+                    "data": { "group_members": "Geordnete Geräteadressen" }
+                }
+            },
+            "error": { "duplicate_members": "Jedes Gerät darf nur einmal erscheinen" }
         }
     },
     "entity": {
@@ -23,6 +33,15 @@
             "refresh_status": {
                 "name": "Status aktualisieren"
             }
+        },
+        "number": {
+            "picture_primary": { "name": "Bild-Primärfeld" },
+            "picture_variant": { "name": "Bild-Variante" },
+            "picture_direction": { "name": "Bild-Richtung" }
+        },
+        "switch": {
+            "flip": { "name": "Bildspiegelung" },
+            "remote": { "name": "Physische Fernbedienung" }
         }
     }
 }

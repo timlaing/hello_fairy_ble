@@ -28,6 +28,16 @@ async def async_setup_entry(
     coordinator = data.coordinator
 
     async_add_entities([HelloFairyPresetNumber(coordinator)])
+    async_add_entities(
+        [
+            HelloFairyCurtainNumber(coordinator, control, low, high)
+            for control, low, high in (
+                ("picture_primary", 0, 255),
+                ("picture_variant", 0, 65535),
+                ("picture_direction", 0, 5),
+            )
+        ]
+    )
 
 
 class HelloFairyPresetNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEntity):
@@ -91,4 +101,52 @@ class HelloFairyPresetNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEnt
     @callback
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
+        self.async_write_ha_state()
+
+
+class HelloFairyCurtainNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEntity):
+    """Bounded numeric control using only captured BSL78A field values."""
+
+    _attr_has_entity_name = True
+    _attr_mode = NumberMode.BOX
+    _attr_native_step = 1
+
+    def __init__(
+        self, coordinator: HelloFairyCoordinator, control: str, low: int, high: int
+    ) -> None:
+        super().__init__(coordinator)
+        self._control = control
+        self._attr_translation_key = control
+        self._attr_native_min_value = low
+        self._attr_native_max_value = high
+        self._attr_icon = (
+            "mdi:image" if control.endswith(("primary", "variant")) else "mdi:speedometer"
+        )
+        self._attr_unique_id = f"{coordinator.device_address}_{control}"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, coordinator.device_address)},
+            "name": coordinator.device_name,
+            "manufacturer": "Hello Fairy",
+            "model": "BLE Fairy Lights",
+            "connections": {("bluetooth", coordinator.device_address)},
+        }
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.curtain_profile_captured
+
+    @property
+    def native_value(self) -> float | None:
+        picture = self.coordinator.curtain_controls.get("picture") or {}
+        value = picture.get(self._control.removeprefix("picture_"))
+        return None if value is None else float(value)
+
+    async def async_set_native_value(self, value: float) -> None:
+        number = int(value)
+        if not self._attr_native_min_value <= number <= self._attr_native_max_value:
+            raise ValueError(f"{self._control} out of range")
+        await getattr(self.coordinator, f"set_{self._control}")(number)
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
         self.async_write_ha_state()

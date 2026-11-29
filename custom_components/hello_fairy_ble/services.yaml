@@ -349,3 +349,167 @@ refresh_status:
       example: "AA:BB:CC:DD:EE:FF"
       selector:
         text:
+
+curtain_sync_clock:
+  name: Sync curtain clock
+  description: >-
+    Explicitly synchronise the clock on a captured BSL78A curtain. Omit epoch
+    to use the current UTC time. Sign and offset were zero in every capture;
+    non-zero values are sent only as a last-requested value and are not
+    verified device behaviour.
+  fields:
+    address:
+      name: Bluetooth address
+      required: true
+      selector:
+        text:
+    epoch:
+      name: Unix epoch seconds
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 4294967295
+          mode: box
+    sign:
+      name: Offset sign
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1
+          mode: box
+    offset_minutes:
+      name: Offset minutes
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1439
+          mode: box
+
+curtain_set_builtin_picture:
+  name: Select built-in curtain picture
+  description: >-
+    Select a built-in picture by the numeric fields observed in the captures.
+    Physical category/direction meaning is not claimed; the command is sent
+    only to the captured BSL78A profile. No animation is uploaded.
+  fields:
+    address:
+      name: Bluetooth address
+      required: true
+      selector:
+        text:
+    primary:
+      name: Primary field
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 255
+          mode: box
+    variant:
+      name: Variant field
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 65535
+          mode: box
+    parameter:
+      name: Parameter field
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 65535
+          mode: box
+
+curtain_set_music:
+  name: Set curtain music style
+  description: >-
+    Select a device-microphone music style on a captured BSL78A curtain using
+    the native command. Phone microphone/audio streaming is never used.
+  fields:
+    address:
+      name: Bluetooth address
+      required: true
+      selector:
+        text:
+    mode:
+      name: Music mode
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 4
+          mode: box
+    sensitivity:
+      name: Sensitivity
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
+    brightness:
+      name: Brightness
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
+    hue:
+      name: Manual hue
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 360
+          mode: box
+    saturation:
+      name: Manual saturation
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: box
+    auto_color:
+      name: Automatic colour
+      required: true
+      selector:
+        boolean:
+
+curtain_configure_group:
+  name: Configure native curtain group
+  description: >-
+    Configure the listed curtains as one native group. List order defines
+    roles from left to right. Members are configured sequentially through the
+    shared Bluetooth proxy slots. Only the captured BSL78A profile is accepted.
+  fields:
+    addresses:
+      name: Ordered curtain addresses
+      required: true
+      example: ["AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02"]
+      selector:
+        object:
+    flag:
+      name: Group flag
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1
+          mode: box
+
+curtain_release_group:
+  name: Release native curtain group
+  description: Leave the native group using the captured leave-group command.
+  fields:
+    addresses:
+      name: Curtain addresses
+      required: true
+      selector:
+        object:

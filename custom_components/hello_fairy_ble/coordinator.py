@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
@@ -20,6 +21,16 @@ from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 CONNECTION_POOL_KEY: HassKey[HelloFairyConnectionPool] = HassKey(f"{DOMAIN}_connection_pool")
+
+# Exact field values from the two built-in-picture captures. They are sample
+# values, not a claimed catalogue: physical meaning still requires acceptance.
+CAPTURED_PICTURE_PARAMETER = 0x0464
+CAPTURED_PICTURE_PRIMARY = 0x01
+CAPTURED_DIRECTION_PRIMARY = 0x04
+CAPTURED_SPEED_PRIMARY = 0x09
+CAPTURED_PICTURE_VARIANT = 0x0146
+CAPTURED_DIRECTION_BRIGHTNESS = 100
+GROUP_REAPPLY_COOLDOWN = 300.0
 
 
 @dataclass
@@ -43,6 +54,8 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         # Set variables from values entered in config flow setup
         self.device_name = config_entry.data[CONF_NAME]
         self.device_address = config_entry.data[CONF_ADDRESS]
+        self.config_entry = config_entry
+        self._last_group_reapply = 0.0
 
         # Get connection to bluetooth device, if it's already visible. It's fine
         # if it isn't yet - _async_device_discovered will pick it up later.
@@ -97,6 +110,7 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         """Handle the Hello Fairy device becoming available."""
         self._api.set_ble_device(service_info.device)
         self.hass.async_create_task(self.async_request_refresh())
+        self.hass.async_create_task(self.async_maybe_reapply_group())
 
     @callback
     def _async_push_data(self) -> None:
@@ -151,6 +165,121 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
     async def set_effect(self, effect_name: str, *, brightness: int | None = None):
         """Set effect by name."""
         await self._api.set_effect(effect_name, brightness=brightness)
+
+    # Captured BSL78A curtain controls
+    @property
+    def curtain_profile_captured(self) -> bool:
+        return self._api.curtain_profile_captured
+
+    @property
+    def curtain_controls(self) -> dict:
+        """Last requested values for write-only controls."""
+        return {
+            "flip": self._api.requested_flip,
+            "remote": self._api.requested_remote,
+            "picture": self._api.requested_picture,
+            "group": self._api.native_group,
+        }
+
+    async def set_flip(self, enabled: bool) -> None:
+        await self._api.set_flip(enabled)
+        self._async_push_data()
+
+    async def set_remote(self, enabled: bool) -> None:
+        await self._api.set_remote(enabled)
+        self._async_push_data()
+
+    async def set_builtin_picture(self, primary: int, variant: int, parameter: int) -> None:
+        await self._api.set_builtin_picture(primary, variant, parameter)
+        self._async_push_data()
+
+    async def set_picture_primary(self, value: int) -> None:
+        """Set the captured primary field, preserving the last variant/parameter."""
+        primary = int(value)
+        if not 0 <= primary <= 255:
+            raise ValueError("picture primary must be 0..255")
+        state = self._api.requested_picture or {}
+        await self._api.set_builtin_picture(
+            primary,
+            int(state.get("variant", CAPTURED_PICTURE_VARIANT)),
+            int(state.get("parameter", CAPTURED_PICTURE_PARAMETER)),
+        )
+        self._async_push_data()
+
+    async def set_picture_variant(self, value: int) -> None:
+        """Set the captured variant field, preserving the last primary/parameter."""
+        variant = int(value)
+        if not 0 <= variant <= 0xFFFF:
+            raise ValueError("picture variant must be 0..65535")
+        state = self._api.requested_picture or {}
+        await self._api.set_builtin_picture(
+            int(state.get("primary", CAPTURED_PICTURE_PRIMARY)),
+            variant,
+            int(state.get("parameter", CAPTURED_PICTURE_PARAMETER)),
+        )
+        self._async_push_data()
+
+    async def set_picture_direction(self, value: int) -> None:
+        """Send the captured direction sample (D8 primary 04, variant 0146)."""
+        direction = int(value)
+        if not 0 <= direction <= 5:
+            raise ValueError("picture direction must be 0..5")
+        parameter = (direction << 8) | CAPTURED_DIRECTION_BRIGHTNESS
+        await self._api.set_builtin_picture(
+            CAPTURED_DIRECTION_PRIMARY,
+            CAPTURED_PICTURE_VARIANT,
+            parameter,
+            direction=direction,
+        )
+        self._async_push_data()
+
+    async def async_maybe_reapply_group(self) -> None:
+        """Reapply persisted native group intent after identity is verified.
+
+        Cooldown-bounded and independent of ordinary individual commands, so
+        reconnect advertisements cannot continuously rewrite native settings.
+        """
+        members = [
+            str(member).strip().upper()
+            for member in self.config_entry.options.get("group_members", [])
+        ]
+        address = self.device_address.upper()
+        if address not in members or not self.curtain_profile_captured:
+            return
+        now = time.monotonic()
+        if now - self._last_group_reapply < GROUP_REAPPLY_COOLDOWN:
+            return
+        self._last_group_reapply = now
+        try:
+            await self.configure_native_group(members.index(address), len(members), 1)
+        except (ValueError, ConnectionError, TimeoutError) as err:
+            _LOGGER.warning("Could not reapply native group intent on %s: %s", address, err)
+
+    async def set_curtain_music(
+        self,
+        mode: int,
+        sensitivity: int,
+        brightness: int,
+        hue: int,
+        saturation: int,
+        auto_color: bool,
+    ) -> None:
+        await self._api.set_curtain_music(
+            mode, sensitivity, brightness, hue, saturation, auto_color
+        )
+
+    async def sync_curtain_clock(
+        self, epoch_seconds: int, *, sign: int = 0, offset_minutes: int = 0
+    ) -> None:
+        await self._api.sync_curtain_clock(epoch_seconds, sign=sign, offset_minutes=offset_minutes)
+
+    async def configure_native_group(self, role: int, count: int = 2, flag: int = 1) -> None:
+        await self._api.configure_native_group(role, count, flag)
+        self._async_push_data()
+
+    async def release_native_group(self) -> None:
+        await self._api.release_native_group()
+        self._async_push_data()
 
     # DIY / matrix wrappers
     async def enter_draw_mode(self) -> None:
