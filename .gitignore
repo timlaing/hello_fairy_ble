@@ -10,6 +10,7 @@ test-results/
 # Local development/planning artefacts: never commit or publish these.
 /DEVELOPMENT_PLAN.md
 /ACCEPTANCE_V1.md
+/ACCEPTANCE_V2.md
 /EVIDENCE_REGISTER.md
 /SCOPE_GAP.md
 /tools/

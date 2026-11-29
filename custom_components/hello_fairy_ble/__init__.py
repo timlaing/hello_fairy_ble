@@ -56,6 +56,7 @@ SERVICE_REFRESH_STATUS = "refresh_status"
 SERVICE_CURTAIN_CLOCK = "curtain_sync_clock"
 SERVICE_CURTAIN_PICTURE = "curtain_set_builtin_picture"
 SERVICE_CURTAIN_MUSIC = "curtain_set_music"
+SERVICE_NATIVE_TEXT = "native_text"
 SERVICE_CURTAIN_GROUP = "curtain_configure_group"
 SERVICE_CURTAIN_UNGROUP = "curtain_release_group"
 
@@ -133,6 +134,17 @@ CURTAIN_MUSIC_SCHEMA = vol.Schema(
         vol.Required("hue"): vol.All(vol.Coerce(int), vol.Range(min=0, max=360)),
         vol.Required("saturation"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
         vol.Required("auto_color"): cv.boolean,
+    }
+)
+NATIVE_TEXT_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_ADDRESS): cv.string,
+        vol.Required("text"): cv.string,
+        vol.Required("colour"): vol.All(
+            cv.ensure_list,
+            vol.Length(min=3, max=3),
+            [vol.All(vol.Coerce(int), vol.Range(min=0, max=255))],
+        ),
     }
 )
 CURTAIN_GROUP_SCHEMA = vol.Schema(
@@ -382,6 +394,11 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         )
 
     @_service_handler
+    async def handle_native_text(call: ServiceCall) -> None:
+        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+        await coordinator.set_native_text(call.data["text"], tuple(call.data["colour"]))
+
+    @_service_handler
     async def handle_curtain_group(call: ServiceCall) -> None:
         addresses = [address.strip().upper() for address in call.data["addresses"]]
         if len(set(addresses)) != len(addresses):
@@ -437,6 +454,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_CURTAIN_MUSIC, handle_curtain_music, schema=CURTAIN_MUSIC_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_NATIVE_TEXT, handle_native_text, schema=NATIVE_TEXT_SCHEMA
     )
     hass.services.async_register(
         DOMAIN, SERVICE_CURTAIN_GROUP, handle_curtain_group, schema=CURTAIN_GROUP_SCHEMA

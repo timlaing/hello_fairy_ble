@@ -44,5 +44,8 @@
             "flip": { "name": "Volteo de imagen" },
             "remote": { "name": "Mando físico" }
         }
+    },
+    "services": {
+        "native_text": { "name": "Mostrar texto nativo de cortina", "description": "Subir texto corto mediante la ruta nativa DD/D3." }
     }
 }

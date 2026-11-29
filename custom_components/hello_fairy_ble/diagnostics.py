@@ -41,6 +41,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
             if controls.get("remote") is not None
             else None,
             "picture": controls.get("picture"),
+            "native_text_code_units": (controls.get("native_text") or {}).get("code_units"),
+            "native_text_confirmed": False,
             "group_role": (controls.get("group") or {}).get("role"),
         }
     upload = snapshot.get("last_upload") or {}

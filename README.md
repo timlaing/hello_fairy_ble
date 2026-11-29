@@ -181,6 +181,15 @@ The fork adds profile-scoped support for the captured `BSL78A` / firmware `4.5.1
 
 Original packet captures stay private and are not part of this repository. No capture or vendor code is required to run the integration.
 
+## Native curtain text (V2)
+
+The `hello_fairy_ble.native_text` action uploads short text through the controller's own DD/D3 text path. The captured sequence (DD setup, D3 configuration with acknowledgement, DD text, DD activation) is reproduced exactly; software bitmap text in Curtain Studio is a separate, unchanged feature and is never presented as native text.
+
+- Text is limited to 1–15 ASCII printable characters because those are the glyphs and lengths present in the capture. Unsupported input is rejected before any write.
+- `colour` must be one of the three captured D3 configurations: `[150,120,90]`, `[30,60,90]` or `[30,0,150]`.
+- Only per-curtain native text is implemented. Native spanning text across grouped curtains has no captured evidence and is not claimed.
+- Successful action completion means all four writes and the D3 acknowledgement completed; visible glyph output still requires V2 physical acceptance.
+
 ## Contributing
 
 This integration is based on the protocol reverse-engineering work originally from my [`fairy.yaml` ESPHome configuration](https://community.home-assistant.io/t/control-hello-fairy-ble-string-lights-with-esphome). Contributions and improvements are welcome!

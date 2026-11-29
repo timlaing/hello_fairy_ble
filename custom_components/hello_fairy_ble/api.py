@@ -48,6 +48,10 @@ from .curtain_protocol import (
     group_release,
     is_bsl78a,
     music_command,
+    text_activate,
+    text_config,
+    text_payload,
+    text_setup,
 )
 from .curtain_protocol import (
     flip as build_flip,
@@ -269,6 +273,7 @@ class HelloFairyAPI(NativeControls):
         self.requested_flip: bool | None = None
         self.requested_remote: bool | None = None
         self.requested_picture: dict | None = None
+        self.requested_native_text: dict | None = None
         self.native_group: dict | None = None
 
     @property
@@ -827,6 +832,31 @@ class HelloFairyAPI(NativeControls):
         await self._send_curtain_command(
             music_command(mode, sensitivity, brightness, hue, saturation, auto_color)
         )
+
+    async def set_native_text(self, text: str, colour: tuple[int, int, int]) -> None:
+        """Upload native device text using the captured four-command sequence.
+
+        Only the D3 configuration has a captured acknowledgement. Text and
+        activation are writes with no readback; success means all writes and
+        the D3 acknowledgement completed, not that the glyphs were observed.
+        """
+        if not is_bsl78a(self._device_info):
+            raise ValueError("Native text requires the captured BSL78A / 4.5.1 profile")
+        sequence = (
+            text_setup(),
+            text_config(colour),
+            text_payload(text),
+            text_activate(),
+        )
+        async with self._command_lock:
+            for command in sequence:
+                packet = frame_curtain(command, bsl78a=True)
+                await self._write_packet_locked(packet, expect_ack=command[1] == 0xD3)
+        self.requested_native_text = {
+            "code_units": len(text),
+            "colour": tuple(colour),
+            "confirmed": False,
+        }
 
     async def sync_curtain_clock(
         self, epoch_seconds: int, *, sign: int = 0, offset_minutes: int = 0

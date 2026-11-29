@@ -178,6 +178,7 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
             "flip": self._api.requested_flip,
             "remote": self._api.requested_remote,
             "picture": self._api.requested_picture,
+            "native_text": self._api.requested_native_text,
             "group": self._api.native_group,
         }
 
@@ -265,6 +266,10 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         await self._api.set_curtain_music(
             mode, sensitivity, brightness, hue, saturation, auto_color
         )
+
+    async def set_native_text(self, text: str, colour: tuple[int, int, int]) -> None:
+        await self._api.set_native_text(text, colour)
+        self._async_push_data()
 
     async def sync_curtain_clock(
         self, epoch_seconds: int, *, sign: int = 0, offset_minutes: int = 0

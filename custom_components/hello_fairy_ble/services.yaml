@@ -499,6 +499,34 @@ curtain_set_music:
       selector:
         boolean:
 
+native_text:
+  name: Display native curtain text
+  description: >-
+    Upload short text through the curtain controller's native text path (DD/D3).
+    This is not software bitmap rendering. Only ASCII printable glyphs and the
+    three captured colour configurations are accepted; longer or unsupported
+    input is rejected before any write. Per-curtain only: native spanning text
+    has no captured evidence and is not claimed.
+  fields:
+    address:
+      name: Bluetooth address
+      required: true
+      selector:
+        text:
+    text:
+      name: Text
+      description: 1 to 15 ASCII printable characters; UTF-16 code units on the wire.
+      required: true
+      selector:
+        text:
+    colour:
+      name: Captured colour configuration
+      description: One of [150,120,90], [30,60,90] or [30,0,150].
+      required: true
+      example: [150, 120, 90]
+      selector:
+        object:
+
 curtain_configure_group:
   name: Configure native curtain group
   description: >-

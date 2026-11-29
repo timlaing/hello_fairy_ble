@@ -32,6 +32,8 @@ OP_REMOTE = 0x0F
 OP_GROUP = 0x20
 OP_BUILTIN_PICTURE = 0xD8
 OP_FLIP = 0xE0
+OP_NATIVE_TEXT_CONFIG = 0xD3
+OP_NATIVE_TEXT = 0xDD
 
 # Opcodes whose BSL78A outgoing frames end in a captured fixed BB terminator.
 _FIXED_BB = frozenset(
@@ -43,6 +45,8 @@ _FIXED_BB = frozenset(
         OP_SCENE_SPEED,
         OP_GROUP,
         OP_BUILTIN_PICTURE,
+        OP_NATIVE_TEXT_CONFIG,
+        OP_NATIVE_TEXT,
     }
 )
 # Opcodes that still use an additive checksum on BSL78A outgoing frames.
@@ -242,6 +246,54 @@ def builtin_picture(
     ):
         raise ValueError("speed, direction and brightness must be integers 0..100")
     return _command(OP_BUILTIN_PICTURE, [primary, variant, speed, direction, brightness])
+
+
+# Captured native-text sequence parameters from custom-picture.pklg.
+TEXT_SETUP_FIELDS = (0x00, 0x06, 0x0C)
+TEXT_ACTIVATE_FIELDS = (0x04, 0x00)
+TEXT_FIXED_FIELDS = (0x03, 0x64, 0x32, 0xFE)
+CAPTURED_TEXT_COLOURS = ((0x96, 0x78, 0x5A), (0x1E, 0x3C, 0x5A), (0x1E, 0x00, 0x96))
+MAX_TEXT_CODE_UNITS = 15
+
+
+def validate_native_text(text: str) -> str:
+    """Accept only the BMP ASCII glyph range observed in the original capture."""
+    if not isinstance(text, str) or not text:
+        raise ValueError("native text must be a non-empty string")
+    if len(text) > MAX_TEXT_CODE_UNITS:
+        raise ValueError(f"native text exceeds {MAX_TEXT_CODE_UNITS} code units")
+    if any(not 0x20 <= ord(char) <= 0x7E for char in text):
+        raise ValueError("only ASCII printable glyphs observed in the capture are supported")
+    if len(text.encode("utf-16-le")) // 2 != len(text):
+        raise ValueError("supplementary-plane characters are not supported")
+    return text
+
+
+def text_setup() -> list[int]:
+    """Captured DD/03 setup preceding every native text upload."""
+    return _command(OP_NATIVE_TEXT, list(TEXT_SETUP_FIELDS))
+
+
+def text_activate() -> list[int]:
+    """Captured DD/02 activation following a complete text upload."""
+    return _command(OP_NATIVE_TEXT, list(TEXT_ACTIVATE_FIELDS))
+
+
+def text_payload(text: str) -> list[int]:
+    """Captured DD/03 text frame: mode 03, code-unit count, UTF-16LE units."""
+    validate_native_text(text)
+    return _command(
+        OP_NATIVE_TEXT,
+        [0x03, len(text), *text.encode("utf-16-le")],
+    )
+
+
+def text_config(colour: tuple[int, int, int] | list[int]) -> list[int]:
+    """Captured D3/07 display configuration with one observed colour triplet."""
+    triplet = tuple(colour)
+    if triplet not in CAPTURED_TEXT_COLOURS:
+        raise ValueError("display colour is not one of the captured D3 configurations")
+    return _command(OP_NATIVE_TEXT_CONFIG, [*TEXT_FIXED_FIELDS, *triplet])
 
 
 def decode_builtin_picture(data: bytes) -> dict | None:

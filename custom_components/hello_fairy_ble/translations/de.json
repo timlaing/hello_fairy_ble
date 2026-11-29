@@ -44,5 +44,8 @@
             "flip": { "name": "Bildspiegelung" },
             "remote": { "name": "Physische Fernbedienung" }
         }
+    },
+    "services": {
+        "native_text": { "name": "Nativen Gardinentext anzeigen", "description": "Kurzen Text über den nativen DD/D3-Textpfad übertragen." }
     }
 }
