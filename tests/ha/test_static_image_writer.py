@@ -133,6 +133,8 @@ def test_invalid_static_frames_are_rejected(frame_values):
 
 async def test_static_upload_sequence_and_capacity_gate():
     api = object.__new__(HelloFairyAPI)
+    api._client = None
+    api._info_client = None
     api._device_info = TARGET_INFO
     api._command_lock = asyncio.Lock()
     api._ensure_connected = AsyncMock()
@@ -159,8 +161,11 @@ async def test_static_upload_sequence_and_capacity_gate():
 
 async def test_static_upload_fails_closed_for_other_profiles():
     api = object.__new__(HelloFairyAPI)
+    api._client = None
+    api._info_client = None
     api._device_info = {"model": "25025", "firmware": "4.6.0"}
     api._command_lock = asyncio.Lock()
+    api._ensure_connected = AsyncMock()
     api._write_packet_locked = AsyncMock()
     with pytest.raises(ValueError, match="captured BSL78A"):
         await api.upload_static_frame([0] * STATIC_PIXELS)

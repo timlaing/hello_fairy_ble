@@ -571,22 +571,46 @@ class HelloFairyAPI(NativeControls):
             if expect_ack:
                 self._expected_ack_cmd = None
 
+    async def _read_device_info_best_effort_locked(self) -> None:
+        """Identify the profile on this connection using only safe info queries.
+
+        The captured BSL78A profile answers ``AA 00 00 BB``; the legacy profile
+        uses ``AA 00 00 AA``. Both are read-only. Stop at the first reply so a
+        device is never sent a second query it does not need.
+        """
+        if self._info_client is self._client:
+            return
+        for packet in (bytes.fromhex("aa0000bb"), build_packet(0x00, [])):
+            self._info_event.clear()
+            await self._write_packet_locked(packet, expect_ack=False)
+            try:
+                await asyncio.wait_for(self._info_event.wait(), timeout=2.0)
+            except TimeoutError:
+                continue
+            return
+        # No reply: leave the profile unknown so legacy framing remains the
+        # conservative fallback for ordinary controls.
+
     async def _send_command(self, command: list[int]) -> None:
         """Send an existing AA-prefixed command and wait for its ACK."""
-        # Legacy profiles keep the additive checksum. The captured BSL78A
-        # profile uses opcode-scoped framing; unknown opcodes fail closed.
-        packet = frame_curtain(command, bsl78a=is_bsl78a(self._device_info))
         async with self._command_lock:
+            if self._info_client is not self._client:
+                await self._read_device_info_best_effort_locked()
+            # Legacy profiles keep the additive checksum. The captured BSL78A
+            # profile uses opcode-scoped framing; unknown opcodes fail closed.
+            packet = frame_curtain(command, bsl78a=is_bsl78a(self._device_info))
             await self._write_packet_locked(packet, expect_ack=True)
 
     async def _send_curtain_command(self, command: list[int], *, expect_ack: bool = True) -> None:
         """Send a captured curtain command, gated to the exact BSL78A profile."""
-        if not is_bsl78a(self._device_info):
-            raise ValueError(
-                "Curtain-specific controls require the captured BSL78A / 4.5.1 profile"
-            )
-        packet = frame_curtain(command, bsl78a=True)
         async with self._command_lock:
+            if self._info_client is not self._client:
+                await self._read_device_info_best_effort_locked()
+            if not is_bsl78a(self._device_info):
+                raise ValueError(
+                    "Curtain-specific controls require the captured BSL78A / 4.5.1 profile"
+                )
+            packet = frame_curtain(command, bsl78a=True)
             await self._write_packet_locked(packet, expect_ack=expect_ack)
 
     async def _handle_notification(self, characteristic: BleakGATTCharacteristic, data: bytearray):
@@ -853,8 +877,6 @@ class HelloFairyAPI(NativeControls):
         activation are writes with no readback; success means all writes and
         the D3 acknowledgement completed, not that the glyphs were observed.
         """
-        if not is_bsl78a(self._device_info):
-            raise ValueError("Native text requires the captured BSL78A / 4.5.1 profile")
         sequence = (
             text_setup(),
             text_config(colour),
@@ -862,6 +884,10 @@ class HelloFairyAPI(NativeControls):
             text_activate(),
         )
         async with self._command_lock:
+            if self._info_client is not self._client:
+                await self._read_device_info_best_effort_locked()
+            if not is_bsl78a(self._device_info):
+                raise ValueError("Native text requires the captured BSL78A / 4.5.1 profile")
             for command in sequence:
                 packet = frame_curtain(command, bsl78a=True)
                 await self._write_packet_locked(packet, expect_ack=command[1] == 0xD3)
@@ -906,11 +932,13 @@ class HelloFairyAPI(NativeControls):
         No animation is created. Every 400-address frame is written exactly
         once; an ambiguous failure is returned to the caller without replay.
         """
-        if not is_bsl78a(self._device_info):
-            raise ValueError("Static upload requires the captured BSL78A / 4.5.1 profile")
         data_packets = static_data_packets(frame)
         async with self._command_lock:
             await self._ensure_connected()
+            if self._info_client is not self._client:
+                await self._read_device_info_best_effort_locked()
+            if not is_bsl78a(self._device_info):
+                raise ValueError("Static upload requires the captured BSL78A / 4.5.1 profile")
             await self._acquire_real_mtu_locked()
             self._check_static_capacity_locked()
             control_sequence = (
@@ -995,14 +1023,11 @@ class HelloFairyAPI(NativeControls):
         assert self._client is not None
         if self._info_client is self._client:
             return
-        self._info_event.clear()
-        await self._write_packet_locked(build_packet(0x00, []))
-        try:
-            await asyncio.wait_for(self._info_event.wait(), timeout=5)
-        except TimeoutError as err:
+        await self._read_device_info_best_effort_locked()
+        if self._info_client is not self._client:
             raise RuntimeError(
                 "Device capabilities could not be read; standard light controls remain available"
-            ) from err
+            )
 
     async def _verify_diy_device_locked(self) -> None:
         """Fail closed before sending model-specific writes to another device."""
