@@ -34,6 +34,7 @@ def _bare_coordinator():
         set_picture_primary=AsyncMock(),
         set_picture_variant=AsyncMock(),
         set_picture_direction=AsyncMock(),
+        set_picture_speed=AsyncMock(),
     )
     return entry, coordinator
 
@@ -59,6 +60,7 @@ def _entry(hass):
         set_picture_primary=AsyncMock(),
         set_picture_variant=AsyncMock(),
         set_picture_direction=AsyncMock(),
+        set_picture_speed=AsyncMock(),
     )
     entry.runtime_data = RuntimeData(coordinator, Mock())
     return entry, coordinator
@@ -68,7 +70,8 @@ def _entry(hass):
     "control,value",
     [
         ("picture_primary", 14),
-        ("picture_variant", 326),
+        ("picture_variant", 4),
+        ("picture_speed", 25),
         ("picture_direction", 3),
     ],
 )
@@ -78,7 +81,12 @@ async def test_picture_number_entities_use_bounded_captured_fields(control, valu
         coordinator,
         control,
         0,
-        65535 if control.endswith("variant") else (255 if control.endswith("primary") else 5),
+        {
+            "picture_variant": 255,
+            "picture_primary": 255,
+            "picture_speed": 100,
+            "picture_direction": 5,
+        }[control],
     )
     entity.async_write_ha_state = Mock()
     assert entity.available
@@ -171,3 +179,20 @@ async def test_diagnostics_expose_requested_values_without_addresses(hass):
     assert result["requested_curtain_controls"]["flip_requested"] is True
     assert result["requested_curtain_controls"]["group_role"] == 1
     assert ADDRESS not in str(result)
+
+
+async def test_speed_change_retransmits_complete_d8_configuration():
+    coordinator = object.__new__(HelloFairyCoordinator)
+    coordinator._api = SimpleNamespace(
+        requested_picture={
+            "primary": 9,
+            "variant": 4,
+            "speed": 70,
+            "direction": 0,
+            "brightness": 100,
+        },
+        set_builtin_picture=AsyncMock(),
+    )
+    coordinator._async_push_data = Mock()
+    await coordinator.set_picture_speed(25)
+    coordinator._api.set_builtin_picture.assert_awaited_once_with(9, 4, 25, 0, 100)

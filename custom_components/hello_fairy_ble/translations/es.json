@@ -37,7 +37,8 @@
         "number": {
             "picture_primary": { "name": "Campo principal de imagen" },
             "picture_variant": { "name": "Campo de variante de imagen" },
-            "picture_direction": { "name": "Campo de dirección de imagen" }
+            "picture_direction": { "name": "Campo de dirección de imagen" },
+            "picture_speed": { "name": "Campo de velocidad de imagen" }
         },
         "switch": {
             "flip": { "name": "Volteo de imagen" },

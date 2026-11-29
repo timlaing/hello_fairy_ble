@@ -226,15 +226,41 @@ def music_command(
     return list(built[:-1])
 
 
-def builtin_picture(primary: int, variant: int, parameter: int) -> list[int]:
-    """Captured D8/05 payload: primary u8, variant BE16, parameter BE16.
+def builtin_picture(
+    primary: int, variant: int, speed: int, direction: int, brightness: int
+) -> list[int]:
+    """Captured D8/05 payload, five independent byte fields.
 
-    The meaning of the parameter is profile- and mode-dependent in the
-    captures; callers must validate their own bounded value set before use.
+    Offsets: 0 primary picture ID, 1 variant ID, 2 speed 0..100, 3 direction,
+    4 brightness 0..100. Speed changes must retransmit all five fields; there
+    is deliberately no 0x0C setter for this profile.
     """
-    if not 0 <= primary <= 255 or not 0 <= variant <= 0xFFFF or not 0 <= parameter <= 0xFFFF:
-        raise ValueError("picture parameter out of range")
-    return _command(
-        OP_BUILTIN_PICTURE,
-        [primary, variant >> 8, variant & 0xFF, parameter >> 8, parameter & 0xFF],
-    )
+    if not 0 <= primary <= 255 or not 0 <= variant <= 255:
+        raise ValueError("picture IDs must be bytes 0..255")
+    if any(
+        type(value) is not int or not 0 <= value <= 100 for value in (speed, direction, brightness)
+    ):
+        raise ValueError("speed, direction and brightness must be integers 0..100")
+    return _command(OP_BUILTIN_PICTURE, [primary, variant, speed, direction, brightness])
+
+
+def decode_builtin_picture(data: bytes) -> dict | None:
+    """Decode a captured D8/05 write or its additive-checksum echo."""
+    if (
+        len(data) != 9
+        or data[0] != 0xAA
+        or data[1] != OP_BUILTIN_PICTURE
+        or data[2] != 5
+        or data[8] not in (0xBB, sum(data[:-1]) & 0xFF)
+    ):
+        return None
+    primary, variant, speed, direction, brightness = data[3:8]
+    if any(value > 100 for value in (speed, direction, brightness)):
+        return None
+    return {
+        "primary": primary,
+        "variant": variant,
+        "speed": speed,
+        "direction": direction,
+        "brightness": brightness,
+    }

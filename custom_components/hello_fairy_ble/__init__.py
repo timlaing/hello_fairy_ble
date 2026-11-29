@@ -118,8 +118,10 @@ CURTAIN_PICTURE_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_ADDRESS): cv.string,
         vol.Required("primary"): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
-        vol.Required("variant"): vol.All(vol.Coerce(int), vol.Range(min=0, max=65535)),
-        vol.Required("parameter"): vol.All(vol.Coerce(int), vol.Range(min=0, max=65535)),
+        vol.Required("variant"): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+        vol.Required("speed"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Required("direction"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Required("brightness"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
     }
 )
 CURTAIN_MUSIC_SCHEMA = vol.Schema(
@@ -360,7 +362,11 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     async def handle_curtain_picture(call: ServiceCall) -> None:
         coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
         await coordinator.set_builtin_picture(
-            call.data["primary"], call.data["variant"], call.data["parameter"]
+            call.data["primary"],
+            call.data["variant"],
+            call.data["speed"],
+            call.data["direction"],
+            call.data["brightness"],
         )
 
     @_service_handler

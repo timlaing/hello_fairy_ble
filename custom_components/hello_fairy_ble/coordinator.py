@@ -22,14 +22,14 @@ from .const import DOMAIN
 _LOGGER = logging.getLogger(__name__)
 CONNECTION_POOL_KEY: HassKey[HelloFairyConnectionPool] = HassKey(f"{DOMAIN}_connection_pool")
 
-# Exact field values from the two built-in-picture captures. They are sample
-# values, not a claimed catalogue: physical meaning still requires acceptance.
-CAPTURED_PICTURE_PARAMETER = 0x0464
+# Exact five-byte field values from the built-in-picture captures. They are
+# sample values, not a claimed catalogue: physical meaning still requires
+# acceptance. Offset 2 was observed as 25, 70 and 100 percent.
 CAPTURED_PICTURE_PRIMARY = 0x01
-CAPTURED_DIRECTION_PRIMARY = 0x04
-CAPTURED_SPEED_PRIMARY = 0x09
-CAPTURED_PICTURE_VARIANT = 0x0146
-CAPTURED_DIRECTION_BRIGHTNESS = 100
+CAPTURED_PICTURE_VARIANT = 0x01
+CAPTURED_PICTURE_SPEED = 100
+CAPTURED_PICTURE_DIRECTION = 4
+CAPTURED_PICTURE_BRIGHTNESS = 100
 GROUP_REAPPLY_COOLDOWN = 300.0
 
 
@@ -189,49 +189,47 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         await self._api.set_remote(enabled)
         self._async_push_data()
 
-    async def set_builtin_picture(self, primary: int, variant: int, parameter: int) -> None:
-        await self._api.set_builtin_picture(primary, variant, parameter)
+    def _picture_state(self) -> dict:
+        """Complete current D8 field set; every change retransmits all fields."""
+        state = self._api.requested_picture or {}
+        return {
+            "primary": int(state.get("primary", CAPTURED_PICTURE_PRIMARY)),
+            "variant": int(state.get("variant", CAPTURED_PICTURE_VARIANT)),
+            "speed": int(state.get("speed", CAPTURED_PICTURE_SPEED)),
+            "direction": int(state.get("direction", CAPTURED_PICTURE_DIRECTION)),
+            "brightness": int(state.get("brightness", CAPTURED_PICTURE_BRIGHTNESS)),
+        }
+
+    async def set_builtin_picture(
+        self,
+        primary: int,
+        variant: int,
+        speed: int,
+        direction: int,
+        brightness: int,
+    ) -> None:
+        await self._api.set_builtin_picture(primary, variant, speed, direction, brightness)
         self._async_push_data()
 
     async def set_picture_primary(self, value: int) -> None:
-        """Set the captured primary field, preserving the last variant/parameter."""
-        primary = int(value)
-        if not 0 <= primary <= 255:
-            raise ValueError("picture primary must be 0..255")
-        state = self._api.requested_picture or {}
-        await self._api.set_builtin_picture(
-            primary,
-            int(state.get("variant", CAPTURED_PICTURE_VARIANT)),
-            int(state.get("parameter", CAPTURED_PICTURE_PARAMETER)),
-        )
-        self._async_push_data()
+        state = self._picture_state()
+        state["primary"] = int(value)
+        await self.set_builtin_picture(**state)
 
     async def set_picture_variant(self, value: int) -> None:
-        """Set the captured variant field, preserving the last primary/parameter."""
-        variant = int(value)
-        if not 0 <= variant <= 0xFFFF:
-            raise ValueError("picture variant must be 0..65535")
-        state = self._api.requested_picture or {}
-        await self._api.set_builtin_picture(
-            int(state.get("primary", CAPTURED_PICTURE_PRIMARY)),
-            variant,
-            int(state.get("parameter", CAPTURED_PICTURE_PARAMETER)),
-        )
-        self._async_push_data()
+        state = self._picture_state()
+        state["variant"] = int(value)
+        await self.set_builtin_picture(**state)
+
+    async def set_picture_speed(self, value: int) -> None:
+        state = self._picture_state()
+        state["speed"] = int(value)
+        await self.set_builtin_picture(**state)
 
     async def set_picture_direction(self, value: int) -> None:
-        """Send the captured direction sample (D8 primary 04, variant 0146)."""
-        direction = int(value)
-        if not 0 <= direction <= 5:
-            raise ValueError("picture direction must be 0..5")
-        parameter = (direction << 8) | CAPTURED_DIRECTION_BRIGHTNESS
-        await self._api.set_builtin_picture(
-            CAPTURED_DIRECTION_PRIMARY,
-            CAPTURED_PICTURE_VARIANT,
-            parameter,
-            direction=direction,
-        )
-        self._async_push_data()
+        state = self._picture_state()
+        state["direction"] = int(value)
+        await self.set_builtin_picture(**state)
 
     async def async_maybe_reapply_group(self) -> None:
         """Reapply persisted native group intent after identity is verified.

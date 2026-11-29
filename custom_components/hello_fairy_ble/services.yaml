@@ -391,9 +391,10 @@ curtain_sync_clock:
 curtain_set_builtin_picture:
   name: Select built-in curtain picture
   description: >-
-    Select a built-in picture by the numeric fields observed in the captures.
-    Physical category/direction meaning is not claimed; the command is sent
-    only to the captured BSL78A profile. No animation is uploaded.
+    Select a built-in picture by the five numeric fields observed in the
+    captures. All fields are retransmitted together, including speed at
+    offset 2. Physical category/direction meaning is not claimed; the command
+    is sent only to the captured BSL78A profile. No animation is uploaded.
   fields:
     address:
       name: Bluetooth address
@@ -414,15 +415,31 @@ curtain_set_builtin_picture:
       selector:
         number:
           min: 0
-          max: 65535
+          max: 255
           mode: box
-    parameter:
-      name: Parameter field
+    speed:
+      name: Speed (0-100)
       required: true
       selector:
         number:
           min: 0
-          max: 65535
+          max: 100
+          mode: box
+    direction:
+      name: Direction field
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: box
+    brightness:
+      name: Brightness (0-100)
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
           mode: box
 
 curtain_set_music:

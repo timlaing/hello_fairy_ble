@@ -11,6 +11,7 @@ import pytest
 from custom_components.hello_fairy_ble.curtain_protocol import (
     builtin_picture,
     clock_sync,
+    decode_builtin_picture,
     flip,
     frame,
     group_assign,
@@ -81,10 +82,13 @@ def test_captured_info_identifies_target_profile():
         (group_assign(1, 2, 1), "aa2003010201bb"),
         (group_assign(0, 2, 1), "aa2003000201bb"),
         (group_release(), "aa2003000100bb"),
-        (builtin_picture(0x0E, 0x0446, 0x0464), "aad8050e04460464bb"),
-        (builtin_picture(0x04, 0x0146, 0x0164), "aad8050401460164bb"),
-        (builtin_picture(0x09, 0x0146, 0x0064), "aad8050901460064bb"),
-        (builtin_picture(0x04, 0x0146, 0x0364), "aad8050401460364bb"),
+        (builtin_picture(0x0E, 0x04, 0x46, 0x04, 0x64), "aad8050e04460464bb"),
+        (builtin_picture(0x04, 0x01, 0x46, 0x01, 0x64), "aad8050401460164bb"),
+        (builtin_picture(0x09, 0x01, 0x46, 0x00, 0x64), "aad8050901460064bb"),
+        (builtin_picture(0x04, 0x01, 0x46, 0x03, 0x64), "aad8050401460364bb"),
+        (builtin_picture(0x09, 0x04, 0x19, 0x00, 0x64), "aad8050904190064bb"),
+        (builtin_picture(0x09, 0x04, 0x64, 0x00, 0x64), "aad8050904640064bb"),
+        (builtin_picture(0x04, 0x01, 0x46, 0x01, 0x17), "aad8050401460117bb"),
     ],
 )
 def test_captured_command_vectors(command, expected):
@@ -146,10 +150,42 @@ def test_framing_fails_closed(command):
         (preset, (0, 100)),
         (preset, (59, 100)),
         (group_assign, (8, 2, 1)),
-        (builtin_picture, (0, 0, 0x10000)),
+        (builtin_picture, (0, 0, 101, 0, 100)),
         (clock_sync, (-1,)),
     ],
 )
 def test_invalid_parameters_are_rejected(build, args):
     with pytest.raises(ValueError):
         build(*args)
+
+
+@pytest.mark.parametrize(
+    "data,expected",
+    [
+        (
+            "aad8050e04460464bb",
+            {"primary": 14, "variant": 4, "speed": 70, "direction": 4, "brightness": 100},
+        ),
+        (
+            "aad8050904190064bb",
+            {"primary": 9, "variant": 4, "speed": 25, "direction": 0, "brightness": 100},
+        ),
+        (
+            "aad8050904640064bb",
+            {"primary": 9, "variant": 4, "speed": 100, "direction": 0, "brightness": 100},
+        ),
+        (
+            "aad805090419006411",
+            {"primary": 9, "variant": 4, "speed": 25, "direction": 0, "brightness": 100},
+        ),
+    ],
+)
+def test_captured_d8_speed_field_decodes(data, expected):
+    assert decode_builtin_picture(bytes.fromhex(data)) == expected
+
+
+@pytest.mark.parametrize(
+    "data", ["", "aad8050e04460464", "aad8050e04460464bc", "aad8050e04650464bb"]
+)
+def test_d8_decoder_rejects_malformed_frames(data):
+    assert decode_builtin_picture(bytes.fromhex(data)) is None

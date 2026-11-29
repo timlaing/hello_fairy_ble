@@ -40,7 +40,8 @@
             },
             "picture_primary": { "name": "Picture primary field" },
             "picture_variant": { "name": "Picture variant field" },
-            "picture_direction": { "name": "Picture direction field" }
+            "picture_direction": { "name": "Picture direction field" },
+            "picture_speed": { "name": "Picture speed field" }
         },
         "switch": {
             "flip": {

@@ -60,10 +60,17 @@ async def test_curtain_actions_use_the_configured_coordinator(hass):
     await hass.services.async_call(
         DOMAIN,
         "curtain_set_builtin_picture",
-        {"address": ADDRESS, "primary": 14, "variant": 1094, "parameter": 1124},
+        {
+            "address": ADDRESS,
+            "primary": 14,
+            "variant": 4,
+            "speed": 25,
+            "direction": 0,
+            "brightness": 100,
+        },
         blocking=True,
     )
-    coordinator.set_builtin_picture.assert_awaited_once_with(14, 1094, 1124)
+    coordinator.set_builtin_picture.assert_awaited_once_with(14, 4, 25, 0, 100)
 
     await hass.services.async_call(
         DOMAIN,

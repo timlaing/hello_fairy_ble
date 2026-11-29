@@ -37,7 +37,8 @@
         "number": {
             "picture_primary": { "name": "Bild-Primärfeld" },
             "picture_variant": { "name": "Bild-Variante" },
-            "picture_direction": { "name": "Bild-Richtung" }
+            "picture_direction": { "name": "Bild-Richtung" },
+            "picture_speed": { "name": "Bild-Geschwindigkeit" }
         },
         "switch": {
             "flip": { "name": "Bildspiegelung" },

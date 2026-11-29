@@ -176,7 +176,7 @@ The fork adds profile-scoped support for the captured `BSL78A` / firmware `4.5.1
 
 - Power, brightness, HSV and preset controls reuse the existing light entity but use the captured outgoing frame terminators for this profile. Legacy string-light and `25025` curtain framing is unchanged.
 - Two write-only switches expose image flip and the physical remote. Their state is the **last requested value** (`device_confirmed: false`); the capture contains no reliable readback.
-- Actions `hello_fairy_ble.curtain_set_builtin_picture`, `hello_fairy_ble.curtain_set_music`, `hello_fairy_ble.curtain_sync_clock`, `hello_fairy_ble.curtain_configure_group` and `hello_fairy_ble.curtain_release_group` send the captured command bytes. Numeric picture fields and clock offsets are not claimed to have verified visual meaning; physical acceptance is still required.
+- Actions `hello_fairy_ble.curtain_set_builtin_picture`, `hello_fairy_ble.curtain_set_music`, `hello_fairy_ble.curtain_sync_clock`, `hello_fairy_ble.curtain_configure_group` and `hello_fairy_ble.curtain_release_group` send the captured command bytes. Numeric picture fields (including speed at D8 offset 2) and clock offsets are not claimed to have verified visual meaning; physical acceptance is still required.
 - Native text and custom static-image uploads remain out of scope for this increment; no placeholder entities or actions are added.
 
 Original packet captures stay private and are not part of this repository. No capture or vendor code is required to run the integration.

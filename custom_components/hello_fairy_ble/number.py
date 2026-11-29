@@ -33,7 +33,8 @@ async def async_setup_entry(
             HelloFairyCurtainNumber(coordinator, control, low, high)
             for control, low, high in (
                 ("picture_primary", 0, 255),
-                ("picture_variant", 0, 65535),
+                ("picture_variant", 0, 255),
+                ("picture_speed", 0, 100),
                 ("picture_direction", 0, 5),
             )
         ]

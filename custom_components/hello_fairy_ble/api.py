@@ -792,29 +792,27 @@ class HelloFairyAPI(NativeControls):
         self,
         primary: int,
         variant: int,
-        parameter: int,
-        *,
-        direction: int | None = None,
-        speed: int | None = None,
+        speed: int,
+        direction: int,
+        brightness: int,
     ) -> None:
-        """Select a built-in picture by captured numeric fields.
+        """Send the complete captured D8/05 picture configuration.
 
-        The physical meaning of ``parameter`` is not established for this
-        profile; callers must use bounded values from the capture set.
+        Every field is retransmitted together; there is no partial/speed-only
+        command. Physical meaning of the numeric IDs still needs acceptance.
         """
         await self._send_curtain_command(
-            builtin_picture(primary, variant, parameter), expect_ack=False
+            builtin_picture(primary, variant, speed, direction, brightness),
+            expect_ack=False,
         )
         self.requested_picture = {
             "primary": primary,
             "variant": variant,
-            "parameter": parameter,
+            "speed": speed,
+            "direction": direction,
+            "brightness": brightness,
             "confirmed": False,
         }
-        if direction is not None:
-            self.requested_picture["direction"] = direction
-        if speed is not None:
-            self.requested_picture["speed"] = speed
 
     async def set_curtain_music(
         self,
