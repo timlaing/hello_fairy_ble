@@ -47,6 +47,7 @@ PLATFORMS: list[Platform] = [
     Platform.NUMBER,
     Platform.BUTTON,
     Platform.SWITCH,
+    Platform.SELECT,
 ]
 
 SERVICE_ENTER_DRAW_MODE = "enter_draw_mode"
@@ -64,6 +65,7 @@ SERVICE_STATIC_IMAGE = "static_image"
 SERVICE_STATIC_GROUP_IMAGE = "static_group_image"
 SERVICE_GROUP_POWER = "curtain_group_power"
 SERVICE_GROUP_PICTURE = "curtain_group_picture"
+SERVICE_GROUP_MODE = "curtain_group_mode"
 SERVICE_CURTAIN_GROUP = "curtain_configure_group"
 SERVICE_CURTAIN_UNGROUP = "curtain_release_group"
 
@@ -149,8 +151,31 @@ GROUP_POWER_SCHEMA = vol.Schema(
     {
         vol.Required("addresses"): vol.All(cv.ensure_list, vol.Length(min=1, max=8)),
         vol.Required("state"): cv.boolean,
+        vol.Optional("force", default=True): cv.boolean,
     }
 )
+GROUP_MODE_SCHEMA = vol.Schema(
+    {
+        vol.Required("addresses"): vol.All(cv.ensure_list, vol.Length(min=1, max=8)),
+        vol.Required("mode"): vol.In(("Color", "Picture", "Sound")),
+        vol.Optional("primary", default=1): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+        vol.Optional("variant", default=1): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+        vol.Optional("speed", default=100): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Optional("direction", default=4): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Optional("brightness", default=100): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=100)
+        ),
+        vol.Optional("hue", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=360)),
+        vol.Optional("saturation", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Optional("value", default=100): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Optional("music_mode", default=4): vol.All(vol.Coerce(int), vol.Range(min=1, max=4)),
+        vol.Optional("music_sensitivity", default=50): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=100)
+        ),
+        vol.Optional("auto_color", default=True): cv.boolean,
+    }
+)
+
 GROUP_PICTURE_SCHEMA = vol.Schema(
     {
         vol.Required("addresses"): vol.All(cv.ensure_list, vol.Length(min=1, max=8)),
@@ -492,12 +517,58 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             completed.append(address)
 
     @_service_handler
+    async def handle_group_mode(call: ServiceCall) -> None:
+        completed: list[str] = []
+        mode = call.data["mode"]
+        for address in call.data["addresses"]:
+            coordinator = _coordinator_for_address(hass, address)
+            try:
+                if mode == "Color":
+                    await coordinator.set_color_hsv(
+                        call.data["hue"], call.data["saturation"], call.data["value"]
+                    )
+                elif mode == "Picture":
+                    await coordinator.set_builtin_picture(
+                        call.data["primary"],
+                        call.data["variant"],
+                        call.data["speed"],
+                        call.data["direction"],
+                        call.data["brightness"],
+                    )
+                else:
+                    await coordinator.set_curtain_music(
+                        call.data["music_mode"],
+                        call.data["music_sensitivity"],
+                        call.data["brightness"],
+                        call.data["hue"],
+                        call.data["saturation"],
+                        call.data["auto_color"],
+                    )
+            except Exception as err:
+                raise ServiceValidationError(
+                    f"Group mode partially applied; completed {completed}; "
+                    f"failed at {address}: {err}"
+                ) from err
+            completed.append(address)
+
+    @_service_handler
     async def handle_group_power(call: ServiceCall) -> None:
         completed: list[str] = []
         for address in call.data["addresses"]:
             coordinator = _coordinator_for_address(hass, address)
             try:
-                await coordinator.set_power(call.data["state"])
+                await coordinator.set_power(call.data["state"], force=call.data.get("force", True))
+                if call.data["state"]:
+                    request_status = getattr(coordinator, "request_status", None)
+                    if callable(request_status):
+                        try:
+                            await request_status()
+                        except (TimeoutError, ConnectionError, RuntimeError) as err:
+                            _LOGGER.debug(
+                                "Status refresh after group power-on failed on %s: %s",
+                                address,
+                                err,
+                            )
             except Exception as err:
                 raise ServiceValidationError(
                     f"Group power partially applied; completed {completed}; "
@@ -585,6 +656,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_NATIVE_TEXT, handle_native_text, schema=NATIVE_TEXT_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_GROUP_MODE, handle_group_mode, schema=GROUP_MODE_SCHEMA
     )
     hass.services.async_register(
         DOMAIN, SERVICE_GROUP_POWER, handle_group_power, schema=GROUP_POWER_SCHEMA

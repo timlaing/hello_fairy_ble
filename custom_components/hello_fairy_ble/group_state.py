@@ -21,6 +21,13 @@ def ensure_group_state(hass: HomeAssistant, entry_id: str) -> dict:
             "speed": 100,
             "direction": 4,
             "brightness": 100,
+            "mode": "Picture",
+            "hue": 0,
+            "saturation": 0,
+            "value": 100,
+            "music_mode": 4,
+            "music_sensitivity": 50,
+            "auto_color": True,
             "confirmed": False,
         },
     )

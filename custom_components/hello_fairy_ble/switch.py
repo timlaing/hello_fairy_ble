@@ -40,6 +40,7 @@ class HelloFairyCurtainSwitch(CoordinatorEntity[HelloFairyCoordinator], SwitchEn
         super().__init__(coordinator)
         self._control = control
         self._attr_translation_key = control
+        self._attr_icon = "mdi:flip-horizontal" if control == "flip" else "mdi:remote"
         self._attr_name = name
         self._attr_unique_id = f"{coordinator.device_address}_{control}"
         self._attr_device_info = DeviceInfo(

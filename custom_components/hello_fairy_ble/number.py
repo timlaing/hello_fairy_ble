@@ -31,7 +31,6 @@ async def async_setup_entry(
             [
                 HelloFairyGroupNumber(hass, config_entry, control, low, high)
                 for control, low, high in (
-                    ("direction", 0, 5),
                     ("speed", 0, 100),
                     ("brightness", 0, 100),
                 )
@@ -180,7 +179,8 @@ class HelloFairyGroupNumber(NumberEntity):
         self.hass = hass
         self._entry = config_entry
         self._control = control
-        self._attr_translation_key = f"picture_{control}"
+        self._attr_translation_key = control
+        self._attr_icon = "mdi:speedometer" if control == "speed" else "mdi:brightness-6"
         self._attr_native_min_value = low
         self._attr_native_max_value = high
         self._attr_unique_id = f"group_{config_entry.entry_id}_{control}"

@@ -13,6 +13,7 @@ from custom_components.hello_fairy_ble import RuntimeData
 from custom_components.hello_fairy_ble.const import DOMAIN
 from custom_components.hello_fairy_ble.light import HelloFairyGroupLight
 from custom_components.hello_fairy_ble.number import HelloFairyGroupNumber
+from custom_components.hello_fairy_ble.select import EFFECT_TO_WIRE, HelloFairyGroupSelect
 
 A1 = "AA:BB:CC:DD:EE:01"
 A2 = "AA:BB:CC:DD:EE:02"
@@ -109,7 +110,7 @@ async def test_group_power_and_picture_actions_fan_out(hass):
         DOMAIN, "curtain_group_power", {"addresses": [A1, A2], "state": True}, blocking=True
     )
     for entry in entries:
-        entry.runtime_data.coordinator.set_power.assert_awaited_once_with(True)
+        entry.runtime_data.coordinator.set_power.assert_awaited_once_with(True, force=True)
 
     await hass.services.async_call(
         DOMAIN,
@@ -156,3 +157,37 @@ async def test_group_light_and_picture_numbers_call_group_actions(hass):
         await number_brightness.async_set_native_value(80)
         payload = call.await_args.args[2]
         assert payload["speed"] == 25 and payload["brightness"] == 80
+
+
+async def test_group_mode_and_effect_selects(hass):
+    group = MockConfigEntry(
+        domain=DOMAIN,
+        title="Group",
+        unique_id="group-select-test",
+        data={"entry_type": "group", "name": "Group", "members": [A1, A2]},
+    )
+    group.add_to_hass(hass)
+    mode = HelloFairyGroupSelect(
+        hass, group, "operating_mode", ("Picture", "Color", "Sound"), "mdi:palette"
+    )
+    effect = HelloFairyGroupSelect(
+        hass,
+        group,
+        "effect",
+        ("Still", "Up", "Down", "Left", "Right", "Blink", "Breathe"),
+        "mdi:arrow-up-down",
+    )
+    mode.async_write_ha_state = Mock()
+    effect.async_write_ha_state = Mock()
+    assert effect.current_option == "Right"
+
+    with patch.object(type(hass.services), "async_call", new_callable=AsyncMock) as call:
+        await effect.async_select_option("Up")
+        assert call.await_args.args[1] == "curtain_group_picture"
+        assert call.await_args.args[2]["direction"] == EFFECT_TO_WIRE["Up"]
+        assert effect.current_option == "Up"
+
+        await mode.async_select_option("Sound")
+        assert call.await_args.args[1] == "curtain_group_mode"
+        assert call.await_args.args[2]["mode"] == "Sound"
+        assert mode.current_option == "Sound"

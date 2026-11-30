@@ -95,16 +95,19 @@
         },
         "number": {
             "picture_primary": {
-                "name": "Campo principal de imagen"
+                "name": "Principal de imagen"
             },
             "picture_variant": {
-                "name": "Campo de variante de imagen"
-            },
-            "picture_direction": {
-                "name": "Campo de dirección de imagen"
+                "name": "Variante de imagen"
             },
             "picture_speed": {
-                "name": "Campo de velocidad de imagen"
+                "name": "Velocidad de imagen"
+            },
+            "speed": {
+                "name": "Velocidad de imagen"
+            },
+            "brightness": {
+                "name": "Brillo"
             }
         },
         "switch": {
@@ -113,6 +116,28 @@
             },
             "remote": {
                 "name": "Mando físico"
+            }
+        },
+        "select": {
+            "operating_mode": {
+                "name": "Modo",
+                "state": {
+                    "Picture": "Imagen",
+                    "Color": "Color",
+                    "Sound": "Sonido"
+                }
+            },
+            "effect": {
+                "name": "Efecto",
+                "state": {
+                    "Still": "Quieto",
+                    "Up": "Arriba",
+                    "Down": "Abajo",
+                    "Left": "Izquierda",
+                    "Right": "Derecha",
+                    "Blink": "Parpadeo",
+                    "Breathe": "Respiración"
+                }
             }
         }
     },

@@ -142,9 +142,9 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
             available_effects=self._api.available_effects,
         )
 
-    async def set_power(self, state: bool):
+    async def set_power(self, state: bool, *, force: bool = False):
         """Set power state."""
-        await self._api.set_power(state)
+        await self._api.set_power(state, force=force)
 
     async def set_brightness(self, brightness: int):
         """Set brightness (0-100)."""

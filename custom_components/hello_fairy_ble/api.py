@@ -686,10 +686,25 @@ class HelloFairyAPI(NativeControls):
             self.current_preset = None
         self._update_callback()
 
-    async def set_power(self, state: bool):
-        """Turn Hello Fairy lights on/off."""
-        if self.state == state:
+    def reset_reported_status(self) -> None:
+        """Drop cached device reports so a new power-on is not skipped."""
+        self.state = None
+        self.mode = None
+        self.brightness = None
+        self.color = None
+        self.hsv = None
+        self.current_preset = None
+        self._reported_status = None
+        self._status_event.clear()
+
+    async def set_power(self, state: bool, *, force: bool = False):
+        """Turn Hello Fairy lights on/off; force bypasses the cached-state guard."""
+        if self.state == state and not force:
             return
+        # A group power-on must reach every member even when a stale report
+        # says it is already on. Reset the cached report before the write.
+        if force and state:
+            self.reset_reported_status()
 
         command = [CMD_PREFIX, CMD_POWER, 0x01, 0x01 if state else 0x00]
         await self._send_command(command)

@@ -70,6 +70,7 @@ async def test_real_entry_runtime_and_unload(hass, entry):
             "number",
             "button",
             "switch",
+            "select",
         ]
         assert await integration.async_unload_entry(hass, entry)
         assert entry.runtime_data is None

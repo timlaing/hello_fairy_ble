@@ -95,16 +95,19 @@
         },
         "number": {
             "picture_primary": {
-                "name": "Bild-Primärfeld"
+                "name": "Bild-Primär"
             },
             "picture_variant": {
                 "name": "Bild-Variante"
             },
-            "picture_direction": {
-                "name": "Bild-Richtung"
-            },
             "picture_speed": {
                 "name": "Bild-Geschwindigkeit"
+            },
+            "speed": {
+                "name": "Bild-Geschwindigkeit"
+            },
+            "brightness": {
+                "name": "Helligkeit"
             }
         },
         "switch": {
@@ -113,6 +116,28 @@
             },
             "remote": {
                 "name": "Physische Fernbedienung"
+            }
+        },
+        "select": {
+            "operating_mode": {
+                "name": "Modus",
+                "state": {
+                    "Picture": "Bild",
+                    "Color": "Farbe",
+                    "Sound": "Ton"
+                }
+            },
+            "effect": {
+                "name": "Effekt",
+                "state": {
+                    "Still": "Statisch",
+                    "Up": "Oben",
+                    "Down": "Unten",
+                    "Left": "Links",
+                    "Right": "Rechts",
+                    "Blink": "Blinken",
+                    "Breathe": "Atmen"
+                }
             }
         }
     },

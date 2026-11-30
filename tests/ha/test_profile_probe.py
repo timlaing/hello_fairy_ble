@@ -61,3 +61,27 @@ async def test_unknown_profile_falls_back_to_legacy_framing():
         "aa0000aa",
         "aa020101ae",
     ]
+
+
+async def test_forced_power_on_resets_cached_status():
+    api = object.__new__(HelloFairyAPI)
+    api._client = object()
+    api._info_client = api._client
+    api._device_info = None
+    api._command_lock = asyncio.Lock()
+    api._write_packet_locked = AsyncMock()
+    api.state = True
+    api.mode = 2
+    api.brightness = 50
+    api.current_preset = 7
+    api._reported_status = {"power": True, "mode": 2}
+    api._status_event = asyncio.Event()
+
+    await api.set_power(True, force=True)
+
+    api._write_packet_locked.assert_awaited_once()
+    assert api.state is True
+    assert api.mode is None
+    assert api.brightness is None
+    assert api.current_preset is None
+    assert api._reported_status is None

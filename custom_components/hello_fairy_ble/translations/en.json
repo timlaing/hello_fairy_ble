@@ -98,16 +98,19 @@
                 "name": "Preset"
             },
             "picture_primary": {
-                "name": "Picture primary field"
+                "name": "Picture primary"
             },
             "picture_variant": {
-                "name": "Picture variant field"
-            },
-            "picture_direction": {
-                "name": "Picture direction field"
+                "name": "Picture variant"
             },
             "picture_speed": {
-                "name": "Picture speed field"
+                "name": "Picture speed"
+            },
+            "speed": {
+                "name": "Picture speed"
+            },
+            "brightness": {
+                "name": "Brightness"
             }
         },
         "switch": {
@@ -131,6 +134,28 @@
                     "state_source": {
                         "name": "State source"
                     }
+                }
+            }
+        },
+        "select": {
+            "operating_mode": {
+                "name": "Mode",
+                "state": {
+                    "Picture": "Picture",
+                    "Color": "Color",
+                    "Sound": "Sound"
+                }
+            },
+            "effect": {
+                "name": "Effect",
+                "state": {
+                    "Still": "Still",
+                    "Up": "Up",
+                    "Down": "Down",
+                    "Left": "Left",
+                    "Right": "Right",
+                    "Blink": "Blink",
+                    "Breathe": "Breathe"
                 }
             }
         }
