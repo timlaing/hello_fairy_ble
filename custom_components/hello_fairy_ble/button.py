@@ -90,6 +90,8 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Restore favorites and track additions/removals without requiring a reload."""
+    if entry.data.get("entry_type") == "group":
+        return
     runtime = getattr(entry, "runtime_data", None)
     coordinator = getattr(runtime, "coordinator", None)
     if coordinator is not None:

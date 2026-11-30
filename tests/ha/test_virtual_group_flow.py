@@ -10,6 +10,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.hello_fairy_ble import RuntimeData
+from custom_components.hello_fairy_ble import button as button_platform
 from custom_components.hello_fairy_ble import switch as switch_platform
 from custom_components.hello_fairy_ble.const import DOMAIN
 from custom_components.hello_fairy_ble.light import HelloFairyGroupLight
@@ -203,4 +204,16 @@ async def test_switch_platform_skips_virtual_group_entries():
     )
     add = Mock()
     await switch_platform.async_setup_entry(Mock(), group, add)
+    add.assert_not_called()
+
+
+async def test_button_platform_skips_virtual_group_entries():
+    group = MockConfigEntry(
+        domain=DOMAIN,
+        title="Group",
+        unique_id="group-button-test",
+        data={"entry_type": "group", "name": "Group", "members": [A1, A2]},
+    )
+    add = Mock()
+    await button_platform.async_setup_entry(Mock(), group, add)
     add.assert_not_called()
