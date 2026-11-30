@@ -8,6 +8,7 @@ import logging
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_EFFECT,
+    ATTR_HS_COLOR,
     ATTR_RGB_COLOR,
     ColorMode,
     LightEntity,
@@ -42,11 +43,18 @@ async def async_setup_entry(
 ):
     """Set up Hello Fairy Light."""
     if config_entry.data.get("entry_type") == "group":
-        async_add_entities([HelloFairyGroupLight(hass, config_entry)], True)
+        async_add_entities(
+            [
+                HelloFairyGroupLight(hass, config_entry),
+                HelloFairyMusicColourLight(hass, config_entry),
+            ],
+            True,
+        )
         return
     coordinator: HelloFairyCoordinator = config_entry.runtime_data.coordinator
-
-    async_add_entities([HelloFairyLight(coordinator)], True)
+    async_add_entities(
+        [HelloFairyLight(coordinator), HelloFairyMusicColourLight(hass, config_entry)], True
+    )
 
 
 class HelloFairyLight(CoordinatorEntity[HelloFairyCoordinator], LightEntity):
@@ -205,3 +213,75 @@ class HelloFairyGroupLight(LightEntity):
         )
         ensure_group_state(self.hass, self._entry.entry_id)["power"] = state
         self.async_write_ha_state()
+
+
+class HelloFairyMusicColourLight(LightEntity):
+    """HS colour picker for the device-microphone music colour."""
+
+    _attr_supported_color_modes = {ColorMode.HS}
+    _attr_color_mode = ColorMode.HS
+    _attr_icon = "mdi:music-note"
+
+    def __init__(self, hass: HomeAssistant, config_entry: ConfigEntry) -> None:
+        self.hass = hass
+        self._entry = config_entry
+        self._is_group = config_entry.data.get("entry_type") == "group"
+        name = config_entry.data.get(CONF_NAME, "Hello Fairy")
+        self._attr_name = f"{name} Music colour"
+        self._attr_unique_id = (
+            f"group_{config_entry.entry_id}_music_colour"
+            if self._is_group
+            else f"{config_entry.data['address']}_music_colour"
+        )
+        ident = config_entry.unique_id if self._is_group else config_entry.data["address"]
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, ident)},
+            name=name,
+            manufacturer="Hello Fairy",
+        )
+
+    @property
+    def is_on(self) -> bool:
+        return True  # Always-on control surface, not a power state.
+
+    @property
+    def hs_color(self) -> tuple[float, float]:
+        state = ensure_group_state(self.hass, self._entry.entry_id)
+        return (float(state["music_hue"]), float(state["music_saturation"]))
+
+    async def async_turn_on(self, **kwargs) -> None:
+        if ATTR_HS_COLOR in kwargs:
+            hue, saturation = kwargs[ATTR_HS_COLOR]
+            hue = max(0, min(360, int(hue)))
+            saturation = max(0, min(100, int(saturation)))
+            state = ensure_group_state(self.hass, self._entry.entry_id)
+            data = {
+                "hue": hue,
+                "saturation": saturation,
+                "brightness": state["music_brightness"],
+                "music_sensitivity": state["music_sensitivity"],
+                "music_mode": state["music_style"],
+                "auto_color": state["auto_color"],
+            }
+            if self._is_group:
+                data["addresses"] = self._entry.data["members"]
+                data["mode"] = "Sound"
+                await self.hass.services.async_call(
+                    DOMAIN, "curtain_group_mode", data, blocking=True
+                )
+            else:
+                coordinator: HelloFairyCoordinator = self._entry.runtime_data.coordinator
+                await coordinator.set_curtain_music(
+                    state["music_style"],
+                    state["music_sensitivity"],
+                    state["music_brightness"],
+                    hue,
+                    saturation,
+                    state["auto_color"],
+                )
+            state["music_hue"] = hue
+            state["music_saturation"] = saturation
+            self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs) -> None:
+        return  # This is a control surface; it cannot be turned off.

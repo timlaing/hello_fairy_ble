@@ -34,6 +34,9 @@ async def async_setup_entry(
                 HelloFairyGroupSelect(
                     hass, config_entry, "effect", GROUP_EFFECTS, "mdi:arrow-up-down"
                 ),
+                HelloFairyGroupSelect(
+                    hass, config_entry, "music_style", GROUP_MUSIC_STYLES, "mdi:music"
+                ),
             ]
         )
         return

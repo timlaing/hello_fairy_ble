@@ -114,12 +114,6 @@
             },
             "music_sensitivity": {
                 "name": "Music sensitivity"
-            },
-            "music_hue": {
-                "name": "Music hue"
-            },
-            "music_saturation": {
-                "name": "Music saturation"
             }
         },
         "switch": {

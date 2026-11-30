@@ -54,11 +54,7 @@ async def async_setup_entry(
     async_add_entities(
         [
             HelloFairyMusicNumber(hass, config_entry, control, low, high)
-            for control, low, high in (
-                ("music_sensitivity", 1, 100),
-                ("music_hue", 0, 360),
-                ("music_saturation", 0, 100),
-            )
+            for control, low, high in (("music_sensitivity", 1, 100),)
         ]
     )
 
