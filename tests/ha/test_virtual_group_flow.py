@@ -50,9 +50,10 @@ async def test_group_flow_creates_ordered_virtual_device(hass):
         result["flow_id"], {"name": "Living room", "members": [A1, A2]}
     )
     assert result["step_id"] == "group_order"
+    assert result["description_placeholders"] == {"name_0": "Curtain 1", "name_1": "Curtain 2"}
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {f"order_{A1}": 2, f"order_{A2}": 1}
+        result["flow_id"], {"order_0": 2, "order_1": 1}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {
@@ -82,7 +83,7 @@ async def test_reconfigure_changes_order(hass):
         result["flow_id"], {"name": "Group", "members": [A1, A2]}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {f"order_{A1}": 2, f"order_{A2}": 1}
+        result["flow_id"], {"order_0": 2, "order_1": 1}
     )
     assert result["type"] is FlowResultType.ABORT
     assert group.data["members"] == [A2, A1]

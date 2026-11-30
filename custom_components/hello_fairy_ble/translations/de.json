@@ -32,7 +32,27 @@
             },
             "group_order": {
                 "title": "Gardinen anordnen",
-                "description": "Reihenfolge von links nach rechts festlegen."
+                "description": "Reihenfolge von links nach rechts festlegen.",
+                "data": {
+                    "order_0": "Gardine 1",
+                    "order_1": "Gardine 2",
+                    "order_2": "Gardine 3",
+                    "order_3": "Gardine 4",
+                    "order_4": "Gardine 5",
+                    "order_5": "Gardine 6",
+                    "order_6": "Gardine 7",
+                    "order_7": "Gardine 8"
+                },
+                "data_description": {
+                    "order_0": "{name_0}",
+                    "order_1": "{name_1}",
+                    "order_2": "{name_2}",
+                    "order_3": "{name_3}",
+                    "order_4": "{name_4}",
+                    "order_5": "{name_5}",
+                    "order_6": "{name_6}",
+                    "order_7": "{name_7}"
+                }
             },
             "reconfigure": {
                 "title": "Gardinengruppe neu konfigurieren",

@@ -12,6 +12,7 @@ from homeassistant.const import CONF_ADDRESS, CONF_NAME
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import selector
 
 from .const import DISCOVERY_NAMES, DOMAIN
 
@@ -28,6 +29,7 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
         self._discovery_info: BluetoothServiceInfoBleak | None = None
         self._discovered_devices: dict[str, BluetoothServiceInfoBleak] = {}
         self._group_members: list[str] = []
+        self._group_names: dict[str, str] = {}
         self._group_name = DEFAULT_GROUP_NAME
         self._reconfigure_target: ConfigEntry | None = None
 
@@ -125,6 +127,7 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
         candidates = self._member_candidates()
         if not candidates:
             return self.async_abort(reason="no_curtains_configured")
+        self._group_names = candidates
         if user_input is not None:
             members = [str(address).strip().upper() for address in user_input["members"]]
             if len(set(members)) != len(members):
@@ -142,23 +145,38 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_group_order(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Choose left-to-right order for the selected curtains."""
+        """Choose left-to-right order with named number spinners."""
         members = self._group_members
+        names = {address: self._group_names.get(address, address) for address in members}
         if user_input is not None:
-            ordered = sorted(
-                members,
-                key=lambda address: int(user_input[f"order_{address}"]),
+            ranked = sorted(
+                enumerate(members),
+                key=lambda pair: int(user_input[f"order_{pair[0]}"]),
             )
-            return await self._finish_group(ordered)
+            return await self._finish_group([address for _, address in ranked])
+        number = selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                mode=selector.NumberSelectorMode.BOX,
+                min=1,
+                max=len(members),
+                step=1,
+            )
+        )
         schema = vol.Schema(
             {
-                vol.Required(f"order_{address}", default=index + 1): vol.All(
-                    vol.Coerce(int), vol.Range(min=1, max=len(members))
-                )
+                vol.Required(
+                    f"order_{index}",
+                    default=index + 1,
+                    description=names[address],
+                ): number
                 for index, address in enumerate(members)
             }
         )
-        return self.async_show_form(step_id="group_order", data_schema=schema)
+        return self.async_show_form(
+            step_id="group_order",
+            data_schema=schema,
+            description_placeholders={f"name_{i}": name for i, name in enumerate(names.values())},
+        )
 
     async def _finish_group(self, ordered: list[str]) -> FlowResult:
         data = {
@@ -180,6 +198,7 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
         self._reconfigure_target = entry
         self._group_name = entry.data.get(CONF_NAME, DEFAULT_GROUP_NAME)
         candidates = self._member_candidates(exclude_entry_id=entry.entry_id)
+        self._group_names = candidates
         if user_input is not None:
             members = [str(address).strip().upper() for address in user_input["members"]]
             if len(set(members)) != len(members):

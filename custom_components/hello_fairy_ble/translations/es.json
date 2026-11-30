@@ -32,7 +32,27 @@
             },
             "group_order": {
                 "title": "Ordenar las cortinas",
-                "description": "Define el orden de izquierda a derecha."
+                "description": "Define el orden de izquierda a derecha.",
+                "data": {
+                    "order_0": "Cortina 1",
+                    "order_1": "Cortina 2",
+                    "order_2": "Cortina 3",
+                    "order_3": "Cortina 4",
+                    "order_4": "Cortina 5",
+                    "order_5": "Cortina 6",
+                    "order_6": "Cortina 7",
+                    "order_7": "Cortina 8"
+                },
+                "data_description": {
+                    "order_0": "{name_0}",
+                    "order_1": "{name_1}",
+                    "order_2": "{name_2}",
+                    "order_3": "{name_3}",
+                    "order_4": "{name_4}",
+                    "order_5": "{name_5}",
+                    "order_6": "{name_6}",
+                    "order_7": "{name_7}"
+                }
             },
             "reconfigure": {
                 "title": "Reconfigurar grupo de cortinas",
