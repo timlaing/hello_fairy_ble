@@ -95,7 +95,7 @@
         },
         "number": {
             "preset": {
-                "name": "Preset"
+                "name": "Legacy preset"
             },
             "picture_primary": {
                 "name": "Picture primary"
@@ -114,6 +114,9 @@
             },
             "music_sensitivity": {
                 "name": "Music sensitivity"
+            },
+            "timer_minutes": {
+                "name": "Timer (minutes)"
             }
         },
         "switch": {
@@ -171,6 +174,15 @@
                     "Rhythm": "Rhythm",
                     "Rolling": "Rolling",
                     "Spectrum": "Spectrum"
+                }
+            }
+        },
+        "binary_sensor": {
+            "in_group": {
+                "name": "In group",
+                "state": {
+                    "on": "In group",
+                    "off": "Not in group"
                 }
             }
         }

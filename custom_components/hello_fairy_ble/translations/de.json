@@ -111,6 +111,9 @@
             },
             "music_sensitivity": {
                 "name": "Musik-Empfindlichkeit"
+            },
+            "timer_minutes": {
+                "name": "Timer (Minuten)"
             }
         },
         "switch": {
@@ -152,6 +155,15 @@
                     "Rhythm": "Rhythmus",
                     "Rolling": "Welle",
                     "Spectrum": "Spektrum"
+                }
+            }
+        },
+        "binary_sensor": {
+            "in_group": {
+                "name": "In Gruppe",
+                "state": {
+                    "on": "In Gruppe",
+                    "off": "Not in group"
                 }
             }
         }

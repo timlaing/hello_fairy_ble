@@ -14,7 +14,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import RuntimeData
 from .const import DOMAIN
 from .coordinator import HelloFairyCoordinator
-from .group_state import ensure_group_state
+from .group_state import ensure_group_state, group_parent, set_mode
 from .library import async_stop_playlist
 
 _LOGGER = logging.getLogger(__name__)
@@ -38,6 +38,7 @@ async def async_setup_entry(
                 )
             ]
         )
+        async_add_entities([HelloFairyTimerNumber(hass, config_entry, True)])
         return
     data: RuntimeData = config_entry.runtime_data
     coordinator = data.coordinator
@@ -59,6 +60,7 @@ async def async_setup_entry(
             for control, low, high in (("music_sensitivity", 1, 100),)
         ]
     )
+    async_add_entities([HelloFairyTimerNumber(hass, config_entry, False)])
 
 
 class HelloFairyPresetNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEntity):
@@ -79,6 +81,15 @@ class HelloFairyPresetNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEnt
         self._attr_unique_id = f"{coordinator.device_address}_preset"
         self._attr_device_info = {
             "identifiers": {(DOMAIN, coordinator.device_address)},
+            **(
+                {
+                    "via_device": group_parent(
+                        getattr(coordinator, "hass", None), coordinator.device_address
+                    )
+                }
+                if group_parent(getattr(coordinator, "hass", None), coordinator.device_address)
+                else {}
+            ),
             "name": coordinator.device_name,
             "manufacturer": "Hello Fairy",
             "model": "BLE Fairy Lights",
@@ -146,6 +157,15 @@ class HelloFairyCurtainNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEn
         self._attr_unique_id = f"{coordinator.device_address}_{control}"
         self._attr_device_info = {
             "identifiers": {(DOMAIN, coordinator.device_address)},
+            **(
+                {
+                    "via_device": group_parent(
+                        getattr(coordinator, "hass", None), coordinator.device_address
+                    )
+                }
+                if group_parent(getattr(coordinator, "hass", None), coordinator.device_address)
+                else {}
+            ),
             "name": coordinator.device_name,
             "manufacturer": "Hello Fairy",
             "model": "BLE Fairy Lights",
@@ -229,6 +249,7 @@ class HelloFairyGroupNumber(NumberEntity):
             blocking=True,
         )
         state[key] = number
+        set_mode(self.hass, self._entry.entry_id, "Picture")
         self.async_write_ha_state()
 
 
@@ -257,6 +278,11 @@ class HelloFairyMusicNumber(NumberEntity):
         self._attr_unique_id = f"{config_entry.data['address']}_{control}"
         self._attr_device_info = {
             "identifiers": {(DOMAIN, config_entry.data["address"])},
+            **(
+                {"via_device": group_parent(hass, config_entry.data["address"])}
+                if group_parent(hass, config_entry.data["address"])
+                else {}
+            ),
             "name": config_entry.data.get(CONF_NAME, "Hello Fairy"),
             "manufacturer": "Hello Fairy",
         }
@@ -279,4 +305,59 @@ class HelloFairyMusicNumber(NumberEntity):
             state["auto_color"],
         )
         state[self._control] = number
+        set_mode(self.hass, self._entry.entry_id, "Sound")
+        self.async_write_ha_state()
+
+
+class HelloFairyTimerNumber(NumberEntity):
+    """Countdown timer in minutes for one curtain or a virtual group."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "timer_minutes"
+    _attr_icon = "mdi:timer"
+    _attr_mode = NumberMode.BOX
+    _attr_native_min_value = 0
+    _attr_native_max_value = 1440
+    _attr_native_step = 1
+
+    def __init__(self, hass: HomeAssistant, config_entry: ConfigEntry, is_group: bool) -> None:
+        self.hass = hass
+        self._entry = config_entry
+        self._is_group = is_group
+        address = None if is_group else config_entry.data["address"]
+        ident = config_entry.unique_id if is_group else address
+        name = config_entry.data.get(CONF_NAME, "Hello Fairy")
+        self._attr_unique_id = (
+            f"group_{config_entry.entry_id}_timer" if is_group else f"{address}_timer"
+        )
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, ident)},
+            "name": name,
+            "manufacturer": "Hello Fairy",
+            **(
+                {"via_device": group_parent(hass, address)}
+                if address and group_parent(hass, address)
+                else {}
+            ),
+        }
+        self._value = 0
+
+    @property
+    def native_value(self) -> float:
+        return float(self._value)
+
+    async def async_set_native_value(self, value: float) -> None:
+        minutes = int(value)
+        seconds = minutes * 60
+        if self._is_group:
+            await self.hass.services.async_call(
+                DOMAIN,
+                "curtain_group_timer",
+                {"addresses": self._entry.data["members"], "seconds": seconds},
+                blocking=True,
+            )
+        else:
+            coordinator: HelloFairyCoordinator = self._entry.runtime_data.coordinator
+            await coordinator.set_native("countdown", {"seconds": seconds, "power": True})
+        self._value = minutes
         self.async_write_ha_state()

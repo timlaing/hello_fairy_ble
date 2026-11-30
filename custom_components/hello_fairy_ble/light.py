@@ -23,7 +23,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, EFFECT_PRESETS
 from .coordinator import HelloFairyCoordinator
-from .group_state import ensure_group_state
+from .group_state import ensure_group_state, group_parent
 from .library import async_stop_playlist
 
 _LOGGER = logging.getLogger(__name__)
@@ -43,25 +43,17 @@ async def async_setup_entry(
 ):
     """Set up Hello Fairy Light."""
     if config_entry.data.get("entry_type") == "group":
-        async_add_entities(
-            [
-                HelloFairyGroupLight(hass, config_entry),
-                HelloFairyMusicColourLight(hass, config_entry),
-            ],
-            True,
-        )
+        async_add_entities([HelloFairyGroupLight(hass, config_entry)], True)
         return
     coordinator: HelloFairyCoordinator = config_entry.runtime_data.coordinator
-    async_add_entities(
-        [HelloFairyLight(coordinator), HelloFairyMusicColourLight(hass, config_entry)], True
-    )
+    async_add_entities([HelloFairyLight(coordinator)], True)
 
 
 class HelloFairyLight(CoordinatorEntity[HelloFairyCoordinator], LightEntity):
     """Hello Fairy Bluetooth Light Entity."""
 
-    _attr_supported_color_modes = {ColorMode.RGB}
-    _attr_color_mode = ColorMode.RGB
+    _attr_supported_color_modes = {ColorMode.HS}
+    _attr_color_mode = ColorMode.HS
     _attr_supported_features = LightEntityFeature.EFFECT
 
     def __init__(self, coordinator: HelloFairyCoordinator) -> None:
@@ -69,11 +61,13 @@ class HelloFairyLight(CoordinatorEntity[HelloFairyCoordinator], LightEntity):
         super().__init__(coordinator)
         self._attr_name = coordinator.device_name
         self._attr_unique_id = coordinator.device_address
+        via = group_parent(getattr(coordinator, "hass", None), coordinator.device_address)
         self._attr_device_info = DeviceInfo(
             manufacturer="Hello Fairy",
             model=coordinator.device_name,
             serial_number=coordinator.device_address,
             identifiers={(DOMAIN, coordinator.device_address)},
+            **({"via_device": via} if via else {}),
         )
 
     @callback
@@ -99,9 +93,12 @@ class HelloFairyLight(CoordinatorEntity[HelloFairyCoordinator], LightEntity):
         return self.coordinator.data.state
 
     @property
-    def rgb_color(self) -> tuple[int, int, int] | None:
-        """Return the current RGB color."""
-        return self.coordinator.data.color
+    def hs_color(self) -> tuple[float, float]:
+        """HS colour picker; uses music colour while in Sound mode."""
+        state = ensure_group_state(self.hass, self.coordinator.config_entry.entry_id)
+        if state["mode"] == "Sound":
+            return (float(state["music_hue"]), float(state["music_saturation"]))
+        return (float(state["hue"]), float(state["saturation"]))
 
     @property
     def effect_list(self) -> list[str] | None:
@@ -134,6 +131,25 @@ class HelloFairyLight(CoordinatorEntity[HelloFairyCoordinator], LightEntity):
             if effect_name not in EFFECT_PRESETS:
                 await self.coordinator.set_power(True)
             await self.coordinator.set_effect(effect_name, brightness=brightness_100)
+        elif ATTR_HS_COLOR in kwargs:
+            hue, saturation = kwargs[ATTR_HS_COLOR]
+            hue, saturation = int(hue), int(saturation)
+            state = ensure_group_state(self.hass, self.coordinator.config_entry.entry_id)
+            if state["mode"] == "Sound":
+                await self.coordinator.set_curtain_music(
+                    state["music_style"],
+                    state["music_sensitivity"],
+                    state["music_brightness"],
+                    hue,
+                    saturation,
+                    False,  # manual colour disables automatic colour
+                )
+                state.update(music_hue=hue, music_saturation=saturation, auto_color=False)
+            else:
+                await self.coordinator.set_color_hsv(
+                    hue, saturation, brightness_100 or state["value"]
+                )
+                state.update(hue=hue, saturation=saturation)
         elif ATTR_RGB_COLOR in kwargs:
             red, green, blue = kwargs[ATTR_RGB_COLOR]
             current_brightness = data.brightness if data is not None else None
@@ -161,8 +177,8 @@ class HelloFairyLight(CoordinatorEntity[HelloFairyCoordinator], LightEntity):
 class HelloFairyGroupLight(LightEntity):
     """Light entity for a virtual group combining several curtains."""
 
-    _attr_supported_color_modes = {ColorMode.RGB}
-    _attr_color_mode = ColorMode.RGB
+    _attr_supported_color_modes = {ColorMode.HS}
+    _attr_color_mode = ColorMode.HS
     _attr_icon = "mdi:lightbulb"
 
     def __init__(self, hass: HomeAssistant, config_entry: ConfigEntry) -> None:
@@ -198,7 +214,50 @@ class HelloFairyGroupLight(LightEntity):
         # No usable device report: fall back to the last requested value.
         return ensure_group_state(self.hass, self._entry.entry_id)["power"]
 
+    @property
+    def hs_color(self) -> tuple[float, float]:
+        state = ensure_group_state(self.hass, self._entry.entry_id)
+        if state["mode"] == "Sound":
+            return (float(state["music_hue"]), float(state["music_saturation"]))
+        return (float(state["hue"]), float(state["saturation"]))
+
     async def async_turn_on(self, **kwargs) -> None:
+        if ATTR_HS_COLOR in kwargs:
+            hue, saturation = (int(v) for v in kwargs[ATTR_HS_COLOR])
+            state = ensure_group_state(self.hass, self._entry.entry_id)
+            if state["mode"] == "Sound":
+                await self.hass.services.async_call(
+                    DOMAIN,
+                    "curtain_group_mode",
+                    {
+                        "addresses": self._entry.data["members"],
+                        "mode": "Sound",
+                        "music_mode": state["music_style"],
+                        "music_sensitivity": state["music_sensitivity"],
+                        "brightness": state["music_brightness"],
+                        "hue": hue,
+                        "saturation": saturation,
+                        "auto_color": False,
+                    },
+                    blocking=True,
+                )
+                state.update(music_hue=hue, music_saturation=saturation, auto_color=False)
+            else:
+                await self.hass.services.async_call(
+                    DOMAIN,
+                    "curtain_group_mode",
+                    {
+                        "addresses": self._entry.data["members"],
+                        "mode": "Color",
+                        "hue": hue,
+                        "saturation": saturation,
+                        "value": state["value"],
+                    },
+                    blocking=True,
+                )
+                state.update(hue=hue, saturation=saturation, mode="Color")
+            self.async_write_ha_state()
+            return
         await self._set_power(True)
 
     async def async_turn_off(self, **kwargs) -> None:
@@ -213,75 +272,3 @@ class HelloFairyGroupLight(LightEntity):
         )
         ensure_group_state(self.hass, self._entry.entry_id)["power"] = state
         self.async_write_ha_state()
-
-
-class HelloFairyMusicColourLight(LightEntity):
-    """HS colour picker for the device-microphone music colour."""
-
-    _attr_supported_color_modes = {ColorMode.HS}
-    _attr_color_mode = ColorMode.HS
-    _attr_icon = "mdi:music-note"
-
-    def __init__(self, hass: HomeAssistant, config_entry: ConfigEntry) -> None:
-        self.hass = hass
-        self._entry = config_entry
-        self._is_group = config_entry.data.get("entry_type") == "group"
-        name = config_entry.data.get(CONF_NAME, "Hello Fairy")
-        self._attr_name = f"{name} Music colour"
-        self._attr_unique_id = (
-            f"group_{config_entry.entry_id}_music_colour"
-            if self._is_group
-            else f"{config_entry.data['address']}_music_colour"
-        )
-        ident = config_entry.unique_id if self._is_group else config_entry.data["address"]
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, ident)},
-            name=name,
-            manufacturer="Hello Fairy",
-        )
-
-    @property
-    def is_on(self) -> bool:
-        return True  # Always-on control surface, not a power state.
-
-    @property
-    def hs_color(self) -> tuple[float, float]:
-        state = ensure_group_state(self.hass, self._entry.entry_id)
-        return (float(state["music_hue"]), float(state["music_saturation"]))
-
-    async def async_turn_on(self, **kwargs) -> None:
-        if ATTR_HS_COLOR in kwargs:
-            hue, saturation = kwargs[ATTR_HS_COLOR]
-            hue = max(0, min(360, int(hue)))
-            saturation = max(0, min(100, int(saturation)))
-            state = ensure_group_state(self.hass, self._entry.entry_id)
-            data = {
-                "hue": hue,
-                "saturation": saturation,
-                "brightness": state["music_brightness"],
-                "music_sensitivity": state["music_sensitivity"],
-                "music_mode": state["music_style"],
-                "auto_color": state["auto_color"],
-            }
-            if self._is_group:
-                data["addresses"] = self._entry.data["members"]
-                data["mode"] = "Sound"
-                await self.hass.services.async_call(
-                    DOMAIN, "curtain_group_mode", data, blocking=True
-                )
-            else:
-                coordinator: HelloFairyCoordinator = self._entry.runtime_data.coordinator
-                await coordinator.set_curtain_music(
-                    state["music_style"],
-                    state["music_sensitivity"],
-                    state["music_brightness"],
-                    hue,
-                    saturation,
-                    state["auto_color"],
-                )
-            state["music_hue"] = hue
-            state["music_saturation"] = saturation
-            self.async_write_ha_state()
-
-    async def async_turn_off(self, **kwargs) -> None:
-        return  # This is a control surface; it cannot be turned off.

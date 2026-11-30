@@ -18,7 +18,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import HelloFairyCoordinator
-from .group_state import ensure_group_state
+from .group_state import ensure_group_state, group_parent
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -57,6 +57,15 @@ class HelloFairyCurtainSwitch(CoordinatorEntity[HelloFairyCoordinator], SwitchEn
             model=coordinator.device_name,
             serial_number=coordinator.device_address,
             identifiers={(DOMAIN, coordinator.device_address)},
+            **(
+                {
+                    "via_device": group_parent(
+                        getattr(coordinator, "hass", None), coordinator.device_address
+                    )
+                }
+                if group_parent(getattr(coordinator, "hass", None), coordinator.device_address)
+                else {}
+            ),
         )
 
     @callback
@@ -126,6 +135,11 @@ class HelloFairyMusicSwitch(SwitchEntity):
         self._attr_unique_id = f"{config_entry.data['address']}_music_auto_colour"
         self._attr_device_info = {
             "identifiers": {(DOMAIN, config_entry.data["address"])},
+            **(
+                {"via_device": group_parent(hass, config_entry.data["address"])}
+                if group_parent(hass, config_entry.data["address"])
+                else {}
+            ),
             "name": config_entry.data.get(CONF_NAME, "Hello Fairy"),
             "manufacturer": "Hello Fairy",
         }

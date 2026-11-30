@@ -95,7 +95,7 @@
         },
         "number": {
             "picture_primary": {
-                "name": "Principal de imagen"
+                "name": "Imagen principal"
             },
             "picture_variant": {
                 "name": "Variante de imagen"
@@ -111,6 +111,9 @@
             },
             "music_sensitivity": {
                 "name": "Sensibilidad de música"
+            },
+            "timer_minutes": {
+                "name": "Temporizador (minutos)"
             }
         },
         "switch": {
@@ -152,6 +155,15 @@
                     "Rhythm": "Ritmo",
                     "Rolling": "Ondas",
                     "Spectrum": "Espectro"
+                }
+            }
+        },
+        "binary_sensor": {
+            "in_group": {
+                "name": "En grupo",
+                "state": {
+                    "on": "En grupo",
+                    "off": "Not in group"
                 }
             }
         }

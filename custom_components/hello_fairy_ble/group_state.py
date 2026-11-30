@@ -6,7 +6,24 @@ from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
 
+GROUP_MODES = ("Picture", "Color", "Sound")
+
 GROUP_STATE_KEY = f"{DOMAIN}_group_state"
+
+
+def group_parent(hass: HomeAssistant | None, address: str) -> tuple[str, str] | None:
+    """Return the virtual group device identifier for a member address."""
+    if hass is None:
+        return None
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.data.get("entry_type") == "group" and address in entry.data.get("members", []):
+            return (DOMAIN, entry.unique_id)
+    return None
+
+
+def set_mode(hass: HomeAssistant, entry_id: str, mode: str) -> None:
+    """Record the operating mode implied by the setting just changed."""
+    ensure_group_state(hass, entry_id)["mode"] = mode
 
 
 def ensure_group_state(hass: HomeAssistant, entry_id: str) -> dict:

@@ -48,6 +48,7 @@ PLATFORMS: list[Platform] = [
     Platform.BUTTON,
     Platform.SWITCH,
     Platform.SELECT,
+    Platform.BINARY_SENSOR,
 ]
 
 SERVICE_ENTER_DRAW_MODE = "enter_draw_mode"
@@ -65,6 +66,7 @@ SERVICE_STATIC_IMAGE = "static_image"
 SERVICE_STATIC_GROUP_IMAGE = "static_group_image"
 SERVICE_GROUP_POWER = "curtain_group_power"
 SERVICE_GROUP_PICTURE = "curtain_group_picture"
+SERVICE_GROUP_TIMER = "curtain_group_timer"
 SERVICE_GROUP_MODE = "curtain_group_mode"
 SERVICE_CURTAIN_GROUP = "curtain_configure_group"
 SERVICE_CURTAIN_UNGROUP = "curtain_release_group"
@@ -154,6 +156,13 @@ GROUP_POWER_SCHEMA = vol.Schema(
         vol.Optional("force", default=True): cv.boolean,
     }
 )
+GROUP_TIMER_SCHEMA = vol.Schema(
+    {
+        vol.Required("addresses"): vol.All(cv.ensure_list, vol.Length(min=1, max=8)),
+        vol.Required("seconds"): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
+    }
+)
+
 GROUP_MODE_SCHEMA = vol.Schema(
     {
         vol.Required("addresses"): vol.All(cv.ensure_list, vol.Length(min=1, max=8)),
@@ -552,6 +561,22 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             completed.append(address)
 
     @_service_handler
+    async def handle_group_timer(call: ServiceCall) -> None:
+        completed: list[str] = []
+        for address in call.data["addresses"]:
+            coordinator = _coordinator_for_address(hass, address)
+            try:
+                await coordinator.set_native(
+                    "countdown", {"seconds": call.data["seconds"], "power": True}
+                )
+            except Exception as err:
+                raise ServiceValidationError(
+                    f"Group timer partially applied; completed {completed}; "
+                    f"failed at {address}: {err}"
+                ) from err
+            completed.append(address)
+
+    @_service_handler
     async def handle_group_power(call: ServiceCall) -> None:
         completed: list[str] = []
         for address in call.data["addresses"]:
@@ -659,6 +684,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_GROUP_MODE, handle_group_mode, schema=GROUP_MODE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_GROUP_TIMER, handle_group_timer, schema=GROUP_TIMER_SCHEMA
     )
     hass.services.async_register(
         DOMAIN, SERVICE_GROUP_POWER, handle_group_power, schema=GROUP_POWER_SCHEMA

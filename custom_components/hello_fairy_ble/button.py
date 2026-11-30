@@ -24,6 +24,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import HelloFairyCoordinator
+from .group_state import group_parent
 
 LIBRARY_SIGNAL = f"{DOMAIN}_library_changed"
 _LOGGER = logging.getLogger(__name__)
@@ -40,7 +41,11 @@ class HelloFairyRefreshStatusButton(CoordinatorEntity[HelloFairyCoordinator], Bu
     def __init__(self, coordinator: HelloFairyCoordinator) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.device_address}_refresh_status"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, coordinator.device_address)})
+        via = group_parent(getattr(coordinator, "hass", None), coordinator.device_address)
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, coordinator.device_address)},
+            **({"via_device": via} if via else {}),
+        )
 
     @property
     def available(self) -> bool:

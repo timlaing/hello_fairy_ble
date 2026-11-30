@@ -10,13 +10,15 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
 from .coordinator import HelloFairyCoordinator
-from .group_state import ensure_group_state
+from .group_state import ensure_group_state, group_parent, set_mode
 
 GROUP_MODES = ("Picture", "Color", "Sound")
 GROUP_EFFECTS = ("Still", "Up", "Down", "Left", "Right", "Blink", "Breathe")
 GROUP_MUSIC_STYLES = ("Energy", "Rhythm", "Rolling", "Spectrum")
 EFFECT_TO_WIRE = {name: index for index, name in enumerate(GROUP_EFFECTS)}
 WIRE_TO_EFFECT = {index: name for name, index in EFFECT_TO_WIRE.items()}
+MUSIC_STYLE_TO_WIRE = {name: index + 1 for index, name in enumerate(GROUP_MUSIC_STYLES)}
+WIRE_TO_MUSIC_STYLE = {index: name for name, index in MUSIC_STYLE_TO_WIRE.items()}
 
 
 async def async_setup_entry(
@@ -102,6 +104,25 @@ class HelloFairyGroupSelect(SelectEntity):
                 blocking=True,
             )
             state["direction"] = EFFECT_TO_WIRE[option]
+            set_mode(self.hass, self._entry.entry_id, "Picture")
+        elif self._control == "music_style":
+            await self.hass.services.async_call(
+                DOMAIN,
+                "curtain_group_mode",
+                {
+                    "addresses": self._entry.data["members"],
+                    "mode": "Sound",
+                    "music_mode": MUSIC_STYLE_TO_WIRE[option],
+                    "music_sensitivity": state["music_sensitivity"],
+                    "brightness": state["music_brightness"],
+                    "hue": state["music_hue"],
+                    "saturation": state["music_saturation"],
+                    "auto_color": state["auto_color"],
+                },
+                blocking=True,
+            )
+            state["music_style"] = MUSIC_STYLE_TO_WIRE[option]
+            set_mode(self.hass, self._entry.entry_id, "Sound")
         else:
             data = {
                 "addresses": self._entry.data["members"],
@@ -153,6 +174,11 @@ class HelloFairyCurtainSelect(SelectEntity):
         self._attr_unique_id = f"{config_entry.data['address']}_{control}"
         self._attr_device_info = {
             "identifiers": {(DOMAIN, config_entry.data["address"])},
+            **(
+                {"via_device": group_parent(hass, config_entry.data["address"])}
+                if group_parent(hass, config_entry.data["address"])
+                else {}
+            ),
             "name": config_entry.data.get(CONF_NAME, "Hello Fairy"),
             "manufacturer": "Hello Fairy",
         }
@@ -163,7 +189,7 @@ class HelloFairyCurtainSelect(SelectEntity):
         if self._control == "effect":
             return WIRE_TO_EFFECT.get(state["direction"])
         if self._control == "music_style":
-            return str(state["music_style"])
+            return WIRE_TO_MUSIC_STYLE.get(state["music_style"])
         return state["mode"]
 
     async def async_select_option(self, option: str) -> None:
@@ -173,16 +199,18 @@ class HelloFairyCurtainSelect(SelectEntity):
         if self._control == "effect":
             await self.coordinator.set_picture_direction(EFFECT_TO_WIRE[option])
             state["direction"] = EFFECT_TO_WIRE[option]
+            set_mode(self.hass, self._entry.entry_id, "Picture")
         elif self._control == "music_style":
             await self.coordinator.set_curtain_music(
-                int(option),
+                MUSIC_STYLE_TO_WIRE[option],
                 state["music_sensitivity"],
                 state["music_brightness"],
                 state["music_hue"],
                 state["music_saturation"],
                 state["auto_color"],
             )
-            state["music_style"] = int(option)
+            state["music_style"] = MUSIC_STYLE_TO_WIRE[option]
+            set_mode(self.hass, self._entry.entry_id, "Sound")
         elif option == "Picture":
             await self.coordinator.set_builtin_picture(
                 state["primary"],
