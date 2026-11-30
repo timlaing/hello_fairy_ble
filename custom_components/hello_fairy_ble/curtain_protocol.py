@@ -203,6 +203,30 @@ def remote(enabled: bool) -> list[int]:
     return _command(OP_REMOTE, [1 if enabled else 0])
 
 
+def remote_query() -> list[int]:
+    """Captured `AA 0F 00 BB` query."""
+    return _command(OP_REMOTE, [])
+
+
+def flip_query() -> list[int]:
+    """Captured `AA E0 00 BB` query."""
+    return _command(OP_FLIP, [])
+
+
+def decode_control_reply(data: bytes, opcode: int) -> bool | None:
+    """Decode `AA <opcode> 01 <0|1> <checksum>` from a query or write echo."""
+    if (
+        len(data) != 5
+        or data[0] != 0xAA
+        or data[1] != opcode
+        or data[2] != 1
+        or data[3] not in (0, 1)
+        or sum(data[:-1]) & 0xFF != data[-1]
+    ):
+        return None
+    return bool(data[3])
+
+
 def flip(enabled: bool) -> list[int]:
     return _command(OP_FLIP, [1 if enabled else 0])
 

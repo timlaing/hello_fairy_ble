@@ -6,6 +6,8 @@ report only the last requested value and mark it as unconfirmed.
 
 from __future__ import annotations
 
+import logging
+
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -15,6 +17,8 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import HelloFairyCoordinator
+
+_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
@@ -63,11 +67,30 @@ class HelloFairyCurtainSwitch(CoordinatorEntity[HelloFairyCoordinator], SwitchEn
         values = self.coordinator.curtain_controls
         return values.get(self._control)
 
+    async def async_added_to_hass(self) -> None:
+        """Read the actual state once; the write echo keeps it current later."""
+        await super().async_added_to_hass()
+        query = (
+            self.coordinator.query_flip
+            if self._control == "flip"
+            else self.coordinator.query_remote
+        )
+
+        async def _query_once() -> None:
+            try:
+                await query()
+            except (ValueError, TimeoutError, ConnectionError, RuntimeError) as err:
+                _LOGGER.debug("Initial %s query failed: %s", self._control, err)
+
+        self.hass.async_create_task(_query_once())
+
     @property
     def extra_state_attributes(self) -> dict:
+        controls = self.coordinator.curtain_controls
+        confirmed = bool(controls.get(f"{self._control}_confirmed"))
         return {
-            "device_confirmed": False,
-            "state_source": "last_requested_write",
+            "device_confirmed": confirmed,
+            "state_source": "device_query" if confirmed else "last_requested_write",
         }
 
     async def _set(self, enabled: bool) -> None:

@@ -175,12 +175,28 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
     def curtain_controls(self) -> dict:
         """Last requested values for write-only controls."""
         return {
-            "flip": self._api.requested_flip,
-            "remote": self._api.requested_remote,
+            "flip": getattr(self._api, "flip_enabled", None)
+            if getattr(self._api, "flip_enabled", None) is not None
+            else self._api.requested_flip,
+            "remote": getattr(self._api, "remote_enabled", None)
+            if getattr(self._api, "remote_enabled", None) is not None
+            else self._api.requested_remote,
+            "flip_confirmed": getattr(self._api, "flip_enabled", None) is not None,
+            "remote_confirmed": getattr(self._api, "remote_enabled", None) is not None,
             "picture": self._api.requested_picture,
             "native_text": self._api.requested_native_text,
             "group": self._api.native_group,
         }
+
+    async def query_flip(self) -> bool | None:
+        result = await self._api.query_flip()
+        self._async_push_data()
+        return result
+
+    async def query_remote(self) -> bool | None:
+        result = await self._api.query_remote()
+        self._async_push_data()
+        return result
 
     async def set_flip(self, enabled: bool) -> None:
         await self._api.set_flip(enabled)
@@ -315,7 +331,15 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         return self._api.studio_snapshot
 
     async def request_status(self) -> dict:
-        return await self._api.request_status()
+        result = await self._api.request_status()
+        for query in (self._api.query_flip, self._api.query_remote):
+            try:
+                await query()
+            except TimeoutError, ConnectionError, RuntimeError:
+                # A failed optional query must not discard the main report.
+                pass
+        self._async_push_data()
+        return result
 
     async def inspect_native(self) -> dict:
         return await self._api.inspect_native()

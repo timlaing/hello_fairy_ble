@@ -44,11 +44,14 @@ from .const import (
 from .curtain_protocol import (
     builtin_picture,
     clock_sync,
+    decode_control_reply,
+    flip_query,
     group_assign,
     group_release,
     is_bsl78a,
     music_command,
     palette_command,
+    remote_query,
     static_apply,
     static_begin,
     static_commit,
@@ -284,6 +287,10 @@ class HelloFairyAPI(NativeControls):
         # presented as device-confirmed state.
         self.requested_flip: bool | None = None
         self.requested_remote: bool | None = None
+        self.flip_enabled: bool | None = None
+        self.remote_enabled: bool | None = None
+        self._flip_event = asyncio.Event()
+        self._remote_event = asyncio.Event()
         self.requested_picture: dict | None = None
         self.requested_native_text: dict | None = None
         self._last_static_upload: dict | None = None
@@ -630,6 +637,20 @@ class HelloFairyAPI(NativeControls):
             self._update_callback()
             return
 
+        if len(data) == 5:
+            flip_state = decode_control_reply(bytes(data), 0xE0)
+            if flip_state is not None:
+                self.flip_enabled = flip_state
+                self._flip_event.set()
+                self._update_callback()
+                return
+            remote_state = decode_control_reply(bytes(data), 0x0F)
+            if remote_state is not None:
+                self.remote_enabled = remote_state
+                self._remote_event.set()
+                self._update_callback()
+                return
+
         if self._handle_native_notification(bytes(data)):
             return
         info = decode_device_info(bytes(data))
@@ -835,13 +856,40 @@ class HelloFairyAPI(NativeControls):
     # Captured BSL78A curtain controls (V1 scope)
     # ---------------------------------------------------------------------
 
+    async def _query_control_locked(self, command: list[int], event: asyncio.Event) -> None:
+        if not is_bsl78a(self._device_info):
+            raise ValueError("Flip/remote queries require the captured BSL78A / 4.5.1 profile")
+        event.clear()
+        packet = frame_curtain(command, bsl78a=True)
+        await self._write_packet_locked(packet, expect_ack=False)
+        try:
+            await asyncio.wait_for(event.wait(), timeout=3.0)
+        except TimeoutError as err:
+            raise TimeoutError("Curtain did not answer the control query") from err
+
+    async def query_flip(self) -> bool | None:
+        """Read the current flip state with the captured `AA E0 00 BB` query."""
+        async with self._command_lock:
+            if self._info_client is not self._client:
+                await self._read_device_info_best_effort_locked()
+            await self._query_control_locked(flip_query(), self._flip_event)
+        return self.flip_enabled
+
+    async def query_remote(self) -> bool | None:
+        """Read the current remote state with the captured `AA 0F 00 BB` query."""
+        async with self._command_lock:
+            if self._info_client is not self._client:
+                await self._read_device_info_best_effort_locked()
+            await self._query_control_locked(remote_query(), self._remote_event)
+        return self.remote_enabled
+
     async def set_flip(self, enabled: bool) -> None:
-        """Request image flip; the device only echoes the write, no readback."""
+        """Request image flip; the write echo is parsed as a state report."""
         await self._send_curtain_command(build_flip(enabled), expect_ack=False)
         self.requested_flip = bool(enabled)
 
     async def set_remote(self, enabled: bool) -> None:
-        """Enable/disable the physical remote; write echo only, no readback."""
+        """Enable/disable the physical remote; the write echo is a state report."""
         await self._send_curtain_command(build_remote(enabled), expect_ack=False)
         self.requested_remote = bool(enabled)
 

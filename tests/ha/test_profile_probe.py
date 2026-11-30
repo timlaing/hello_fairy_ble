@@ -85,3 +85,22 @@ async def test_forced_power_on_resets_cached_status():
     assert api.brightness is None
     assert api.current_preset is None
     assert api._reported_status is None
+
+
+async def test_remote_query_sends_captured_frame_and_reads_reply():
+    api = object.__new__(HelloFairyAPI)
+    api._client = object()
+    api._info_client = api._client
+    api._device_info = TARGET_INFO
+    api._command_lock = asyncio.Lock()
+    api._remote_event = asyncio.Event()
+    api.remote_enabled = None
+
+    async def write(packet, *, expect_ack=False):
+        if packet.hex() == "aa0f00bb":
+            api.remote_enabled = False
+            api._remote_event.set()
+
+    api._write_packet_locked = AsyncMock(side_effect=write)
+    assert await api.query_remote() is False
+    assert [c.args[0].hex() for c in api._write_packet_locked.await_args_list] == ["aa0f00bb"]
