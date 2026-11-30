@@ -31,6 +31,8 @@ async def async_setup_entry(
             [
                 HelloFairyGroupNumber(hass, config_entry, control, low, high)
                 for control, low, high in (
+                    ("picture_primary", 0, 255),
+                    ("picture_variant", 0, 255),
                     ("speed", 0, 100),
                     ("brightness", 0, 100),
                 )
@@ -185,7 +187,12 @@ class HelloFairyGroupNumber(NumberEntity):
         self._entry = config_entry
         self._control = control
         self._attr_translation_key = control
-        self._attr_icon = "mdi:speedometer" if control == "speed" else "mdi:brightness-6"
+        self._attr_icon = {
+            "speed": "mdi:speedometer",
+            "brightness": "mdi:brightness-6",
+            "picture_primary": "mdi:image",
+            "picture_variant": "mdi:image",
+        }[control]
         self._attr_native_min_value = low
         self._attr_native_max_value = high
         self._attr_unique_id = f"group_{config_entry.entry_id}_{control}"
@@ -198,12 +205,14 @@ class HelloFairyGroupNumber(NumberEntity):
 
     @property
     def native_value(self) -> float:
-        return float(ensure_group_state(self.hass, self._entry.entry_id)[self._control])
+        key = self._control.removeprefix("picture_")
+        return float(ensure_group_state(self.hass, self._entry.entry_id)[key])
 
     async def async_set_native_value(self, value: float) -> None:
         number = int(value)
         if not self._attr_native_min_value <= number <= self._attr_native_max_value:
             raise ValueError(f"{self._control} out of range")
+        key = self._control.removeprefix("picture_")
         state = ensure_group_state(self.hass, self._entry.entry_id)
         await self.hass.services.async_call(
             DOMAIN,
@@ -215,11 +224,11 @@ class HelloFairyGroupNumber(NumberEntity):
                 "speed": state["speed"],
                 "direction": state["direction"],
                 "brightness": state["brightness"],
-                self._control: number,
+                key: number,
             },
             blocking=True,
         )
-        state[self._control] = number
+        state[key] = number
         self.async_write_ha_state()
 
 
