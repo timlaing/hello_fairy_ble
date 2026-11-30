@@ -27,6 +27,8 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up curtain switches when the captured profile is present."""
+    if config_entry.data.get("entry_type") == "group":
+        return
     coordinator: HelloFairyCoordinator = config_entry.runtime_data.coordinator
     async_add_entities(
         [
