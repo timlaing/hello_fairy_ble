@@ -63,7 +63,7 @@ def _captured_row_major_frame():
     wire = []
     for value in CAPTURED_IMAGE:
         decoded = decode_static_packet(bytes.fromhex(value))
-        assert decoded is not None and decoded["slot"] == 0
+        assert decoded is not None and decoded["leading_byte"] == 0
         for index, colour in decoded["records"]:
             assert index == len(wire)
             wire.append(colour)
@@ -100,7 +100,7 @@ def test_static_packets_cover_every_address_exactly_once():
     indices = []
     for packet in packets:
         decoded = decode_static_packet(frame(packet, bsl78a=True))
-        assert decoded["slot"] == 0
+        assert decoded["leading_byte"] == 0
         indices.extend(index for index, _ in decoded["records"])
     assert indices == list(range(STATIC_PIXELS))
 
