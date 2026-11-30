@@ -173,10 +173,10 @@
             "music_style": {
                 "name": "Music style",
                 "state": {
-                    "1": "Style 1",
-                    "2": "Style 2",
-                    "3": "Style 3",
-                    "4": "Style 4"
+                    "Energy": "Energy",
+                    "Rhythm": "Rhythm",
+                    "Rolling": "Rolling",
+                    "Spectrum": "Spectrum"
                 }
             }
         }

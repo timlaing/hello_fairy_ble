@@ -14,6 +14,7 @@ from .group_state import ensure_group_state
 
 GROUP_MODES = ("Picture", "Color", "Sound")
 GROUP_EFFECTS = ("Still", "Up", "Down", "Left", "Right", "Blink", "Breathe")
+GROUP_MUSIC_STYLES = ("Energy", "Rhythm", "Rolling", "Spectrum")
 EFFECT_TO_WIRE = {name: index for index, name in enumerate(GROUP_EFFECTS)}
 WIRE_TO_EFFECT = {index: name for name, index in EFFECT_TO_WIRE.items()}
 
@@ -40,7 +41,7 @@ async def async_setup_entry(
         [
             HelloFairyCurtainSelect(hass, config_entry, "operating_mode", GROUP_MODES),
             HelloFairyCurtainSelect(hass, config_entry, "effect", GROUP_EFFECTS),
-            HelloFairyCurtainSelect(hass, config_entry, "music_style", ("1", "2", "3", "4")),
+            HelloFairyCurtainSelect(hass, config_entry, "music_style", GROUP_MUSIC_STYLES),
         ]
     )
 

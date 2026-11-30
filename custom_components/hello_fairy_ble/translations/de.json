@@ -154,10 +154,10 @@
             "music_style": {
                 "name": "Musikstil",
                 "state": {
-                    "1": "Stil 1",
-                    "2": "Stil 2",
-                    "3": "Stil 3",
-                    "4": "Stil 4"
+                    "Energy": "Energie",
+                    "Rhythm": "Rhythmus",
+                    "Rolling": "Welle",
+                    "Spectrum": "Spektrum"
                 }
             }
         }
