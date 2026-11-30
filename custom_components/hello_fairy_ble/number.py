@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 
 from homeassistant.components.number import NumberEntity, NumberMode
-from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant, callback
@@ -41,7 +40,6 @@ async def async_setup_entry(
             ]
         )
         async_add_entities([HelloFairyTimerNumber(hass, config_entry, True)])
-        async_add_entities([HelloFairyGroupMusicSwitch(hass, config_entry)])
         return
     data: RuntimeData = config_entry.runtime_data
     coordinator = data.coordinator
@@ -143,6 +141,7 @@ class HelloFairyGroupNumber(NumberEntity):
             "brightness": "mdi:brightness-6",
             "picture_primary": "mdi:image",
             "picture_variant": "mdi:image",
+            "music_sensitivity": "mdi:tune",
         }[control]
         self._attr_native_min_value = low
         self._attr_native_max_value = high
@@ -342,53 +341,4 @@ class HelloFairyGroupMusicNumber(NumberEntity):
         )
         state["music_sensitivity"] = number
         set_mode(self.hass, self._entry.entry_id, "Sound")
-        self.async_write_ha_state()
-
-
-class HelloFairyGroupMusicSwitch(SwitchEntity):
-    """Automatic colour switch for group music mode."""
-
-    _attr_has_entity_name = True
-    _attr_translation_key = "music_auto_colour"
-    _attr_icon = "mdi:auto-fix"
-
-    def __init__(self, hass: HomeAssistant, config_entry: ConfigEntry) -> None:
-        self.hass = hass
-        self._entry = config_entry
-        self._attr_unique_id = f"group_{config_entry.entry_id}_music_auto_colour"
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, config_entry.unique_id)},
-            "name": config_entry.data.get(CONF_NAME, "Curtain group"),
-            "manufacturer": "Hello Fairy",
-            "model": "Virtual curtain group",
-        }
-
-    @property
-    def is_on(self) -> bool:
-        return bool(ensure_group_state(self.hass, self._entry.entry_id)["auto_color"])
-
-    async def async_turn_on(self, **kwargs) -> None:
-        await self._set(True)
-
-    async def async_turn_off(self, **kwargs) -> None:
-        await self._set(False)
-
-    async def _set(self, enabled: bool) -> None:
-        state = ensure_group_state(self.hass, self._entry.entry_id)
-        await self.hass.services.async_call(
-            DOMAIN,
-            "curtain_group_mode",
-            {
-                "addresses": self._entry.data["members"],
-                "mode": "Sound",
-                "music_mode": state["music_style"],
-                "music_sensitivity": state["music_sensitivity"],
-                "brightness": state["music_brightness"],
-                "hue": state["music_hue"],
-                "saturation": state["music_saturation"],
-                "auto_color": enabled,
-            },
-            blocking=True,
-        )
-        state["auto_color"] = enabled
         self.async_write_ha_state()

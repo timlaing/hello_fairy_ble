@@ -204,7 +204,11 @@ async def test_switch_platform_skips_virtual_group_entries():
     )
     add = Mock()
     await switch_platform.async_setup_entry(Mock(), group, add)
-    add.assert_not_called()
+    # Should add only the group music auto-color switch
+    add.assert_called_once()
+    entities = add.call_args[0][0]
+    assert len(entities) == 1
+    assert entities[0]._attr_translation_key == "music_auto_colour"
 
 
 async def test_button_platform_skips_virtual_group_entries():
