@@ -171,6 +171,23 @@ class HelloFairyGroupLight(LightEntity):
 
     @property
     def is_on(self) -> bool | None:
+        from homeassistant.helpers import entity_registry as er
+
+        registry = er.async_get(self.hass)
+        states = [
+            self.hass.states.get(entity_id)
+            for entity_id in (
+                registry.async_get_entity_id("light", DOMAIN, address)
+                for address in self._entry.data["members"]
+            )
+            if entity_id
+        ]
+        reported = [state.state for state in states if state is not None]
+        if "on" in reported:
+            return True
+        if reported and all(state == "off" for state in reported):
+            return False
+        # No usable device report: fall back to the last requested value.
         return ensure_group_state(self.hass, self._entry.entry_id)["power"]
 
     async def async_turn_on(self, **kwargs) -> None:

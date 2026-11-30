@@ -1,7 +1,7 @@
 """Write-only curtain switches for the captured BSL78A profile.
 
-Flip and remote state has no readback in the original captures. These entities
-report only the last requested value and mark it as unconfirmed.
+Flip and remote use captured queries for readback; music automatic colour is a
+last-requested value until a device report is available.
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ import logging
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -17,6 +18,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import HelloFairyCoordinator
+from .group_state import ensure_group_state
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,6 +36,7 @@ async def async_setup_entry(
         [
             HelloFairyCurtainSwitch(coordinator, "flip", "Image flip"),
             HelloFairyCurtainSwitch(coordinator, "remote", "Physical remote"),
+            HelloFairyMusicSwitch(hass, config_entry),
         ],
         True,
     )
@@ -107,3 +110,45 @@ class HelloFairyCurtainSwitch(CoordinatorEntity[HelloFairyCoordinator], SwitchEn
 
     async def async_turn_off(self, **kwargs) -> None:
         await self._set(False)
+
+
+class HelloFairyMusicSwitch(SwitchEntity):
+    """Automatic colour switch for the device-microphone music mode."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "music_auto_colour"
+    _attr_icon = "mdi:auto-fix"
+
+    def __init__(self, hass: HomeAssistant, config_entry: ConfigEntry) -> None:
+        self.hass = hass
+        self._entry = config_entry
+        self.coordinator: HelloFairyCoordinator = config_entry.runtime_data.coordinator
+        self._attr_unique_id = f"{config_entry.data['address']}_music_auto_colour"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, config_entry.data["address"])},
+            "name": config_entry.data.get(CONF_NAME, "Hello Fairy"),
+            "manufacturer": "Hello Fairy",
+        }
+
+    @property
+    def is_on(self) -> bool:
+        return bool(ensure_group_state(self.hass, self._entry.entry_id)["auto_color"])
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set(False)
+
+    async def _set(self, enabled: bool) -> None:
+        state = ensure_group_state(self.hass, self._entry.entry_id)
+        await self.coordinator.set_curtain_music(
+            state["music_style"],
+            state["music_sensitivity"],
+            state["music_brightness"],
+            state["music_hue"],
+            state["music_saturation"],
+            enabled,
+        )
+        state["auto_color"] = enabled
+        self.async_write_ha_state()

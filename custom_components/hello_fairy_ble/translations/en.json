@@ -111,6 +111,15 @@
             },
             "brightness": {
                 "name": "Brightness"
+            },
+            "music_sensitivity": {
+                "name": "Music sensitivity"
+            },
+            "music_hue": {
+                "name": "Music hue"
+            },
+            "music_saturation": {
+                "name": "Music saturation"
             }
         },
         "switch": {
@@ -135,6 +144,9 @@
                         "name": "State source"
                     }
                 }
+            },
+            "music_auto_colour": {
+                "name": "Music automatic colour"
             }
         },
         "select": {
@@ -156,6 +168,15 @@
                     "Right": "Right",
                     "Blink": "Blink",
                     "Breathe": "Breathe"
+                }
+            },
+            "music_style": {
+                "name": "Music style",
+                "state": {
+                    "1": "Style 1",
+                    "2": "Style 2",
+                    "3": "Style 3",
+                    "4": "Style 4"
                 }
             }
         }

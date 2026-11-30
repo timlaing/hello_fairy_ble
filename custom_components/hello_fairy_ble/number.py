@@ -48,7 +48,16 @@ async def async_setup_entry(
                 ("picture_primary", 0, 255),
                 ("picture_variant", 0, 255),
                 ("picture_speed", 0, 100),
-                ("picture_direction", 0, 5),
+            )
+        ]
+    )
+    async_add_entities(
+        [
+            HelloFairyMusicNumber(hass, config_entry, control, low, high)
+            for control, low, high in (
+                ("music_sensitivity", 1, 100),
+                ("music_hue", 0, 360),
+                ("music_saturation", 0, 100),
             )
         ]
     )
@@ -213,6 +222,56 @@ class HelloFairyGroupNumber(NumberEntity):
                 self._control: number,
             },
             blocking=True,
+        )
+        state[self._control] = number
+        self.async_write_ha_state()
+
+
+class HelloFairyMusicNumber(NumberEntity):
+    """Music parameter number for one curtain."""
+
+    _attr_has_entity_name = True
+    _attr_mode = NumberMode.BOX
+    _attr_native_step = 1
+
+    def __init__(
+        self, hass: HomeAssistant, config_entry: ConfigEntry, control: str, low: int, high: int
+    ) -> None:
+        self.hass = hass
+        self._entry = config_entry
+        self.coordinator: HelloFairyCoordinator = config_entry.runtime_data.coordinator
+        self._control = control
+        self._attr_translation_key = control
+        self._attr_icon = {
+            "music_sensitivity": "mdi:tune",
+            "music_hue": "mdi:palette",
+            "music_saturation": "mdi:format-color-fill",
+        }[control]
+        self._attr_native_min_value = low
+        self._attr_native_max_value = high
+        self._attr_unique_id = f"{config_entry.data['address']}_{control}"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, config_entry.data["address"])},
+            "name": config_entry.data.get(CONF_NAME, "Hello Fairy"),
+            "manufacturer": "Hello Fairy",
+        }
+
+    @property
+    def native_value(self) -> float:
+        return float(ensure_group_state(self.hass, self._entry.entry_id)[self._control])
+
+    async def async_set_native_value(self, value: float) -> None:
+        number = int(value)
+        if not self._attr_native_min_value <= number <= self._attr_native_max_value:
+            raise ValueError(f"{self._control} out of range")
+        state = ensure_group_state(self.hass, self._entry.entry_id)
+        await self.coordinator.set_curtain_music(
+            state["music_style"],
+            state["music_sensitivity"],
+            state["music_brightness"],
+            state["music_hue"],
+            state["music_saturation"],
+            state["auto_color"],
         )
         state[self._control] = number
         self.async_write_ha_state()

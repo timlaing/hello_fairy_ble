@@ -108,6 +108,15 @@
             },
             "brightness": {
                 "name": "Brillo"
+            },
+            "music_sensitivity": {
+                "name": "Sensibilidad de música"
+            },
+            "music_hue": {
+                "name": "Tono de música"
+            },
+            "music_saturation": {
+                "name": "Saturación de música"
             }
         },
         "switch": {
@@ -116,6 +125,9 @@
             },
             "remote": {
                 "name": "Mando físico"
+            },
+            "music_auto_colour": {
+                "name": "Color automático de música"
             }
         },
         "select": {
@@ -137,6 +149,15 @@
                     "Right": "Derecha",
                     "Blink": "Parpadeo",
                     "Breathe": "Respiración"
+                }
+            },
+            "music_style": {
+                "name": "Estilo de música",
+                "state": {
+                    "1": "Estilo 1",
+                    "2": "Estilo 2",
+                    "3": "Estilo 3",
+                    "4": "Estilo 4"
                 }
             }
         }

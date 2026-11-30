@@ -108,6 +108,15 @@
             },
             "brightness": {
                 "name": "Helligkeit"
+            },
+            "music_sensitivity": {
+                "name": "Musik-Empfindlichkeit"
+            },
+            "music_hue": {
+                "name": "Musik-Farbton"
+            },
+            "music_saturation": {
+                "name": "Musik-Sättigung"
             }
         },
         "switch": {
@@ -116,6 +125,9 @@
             },
             "remote": {
                 "name": "Physische Fernbedienung"
+            },
+            "music_auto_colour": {
+                "name": "Automatische Musikfarbe"
             }
         },
         "select": {
@@ -137,6 +149,15 @@
                     "Right": "Rechts",
                     "Blink": "Blinken",
                     "Breathe": "Atmen"
+                }
+            },
+            "music_style": {
+                "name": "Musikstil",
+                "state": {
+                    "1": "Stil 1",
+                    "2": "Stil 2",
+                    "3": "Stil 3",
+                    "4": "Stil 4"
                 }
             }
         }

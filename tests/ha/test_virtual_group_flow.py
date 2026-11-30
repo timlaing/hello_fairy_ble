@@ -217,3 +217,15 @@ async def test_button_platform_skips_virtual_group_entries():
     add = Mock()
     await button_platform.async_setup_entry(Mock(), group, add)
     add.assert_not_called()
+
+
+def test_group_light_is_off_not_unknown_without_device_report(hass):
+    group = MockConfigEntry(
+        domain=DOMAIN,
+        title="Group",
+        unique_id="group-default-state",
+        data={"entry_type": "group", "name": "Group", "members": [A1, A2]},
+    )
+    group.add_to_hass(hass)
+    entity = HelloFairyGroupLight(hass, group)
+    assert entity.is_on is False
