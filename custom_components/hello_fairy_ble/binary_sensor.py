@@ -27,7 +27,7 @@ class GroupMembershipSensor(BinarySensorEntity):
 
     _attr_has_entity_name = True
     _attr_translation_key = "in_group"
-    _attr_device_class = BinarySensorDeviceClass.CONNECTION
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_icon = "mdi:google-circles-group"
 
     def __init__(self, hass: HomeAssistant, config_entry: ConfigEntry) -> None:
