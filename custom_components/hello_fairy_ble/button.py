@@ -44,7 +44,7 @@ class HelloFairyRefreshStatusButton(CoordinatorEntity[HelloFairyCoordinator], Bu
         via = group_parent(getattr(coordinator, "hass", None), coordinator.device_address)
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, coordinator.device_address)},
-            **({"via_device": via} if via else {}),
+            **({"via_device_id": via} if via else {}),
         )
 
     @property

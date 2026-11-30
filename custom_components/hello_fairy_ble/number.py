@@ -83,7 +83,7 @@ class HelloFairyPresetNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEnt
             "identifiers": {(DOMAIN, coordinator.device_address)},
             **(
                 {
-                    "via_device": group_parent(
+                    "via_device_id": group_parent(
                         getattr(coordinator, "hass", None), coordinator.device_address
                     )
                 }
@@ -159,7 +159,7 @@ class HelloFairyCurtainNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEn
             "identifiers": {(DOMAIN, coordinator.device_address)},
             **(
                 {
-                    "via_device": group_parent(
+                    "via_device_id": group_parent(
                         getattr(coordinator, "hass", None), coordinator.device_address
                     )
                 }
@@ -279,7 +279,7 @@ class HelloFairyMusicNumber(NumberEntity):
         self._attr_device_info = {
             "identifiers": {(DOMAIN, config_entry.data["address"])},
             **(
-                {"via_device": group_parent(hass, config_entry.data["address"])}
+                {"via_device_id": group_parent(hass, config_entry.data["address"])}
                 if group_parent(hass, config_entry.data["address"])
                 else {}
             ),
@@ -335,7 +335,7 @@ class HelloFairyTimerNumber(NumberEntity):
             "name": name,
             "manufacturer": "Hello Fairy",
             **(
-                {"via_device": group_parent(hass, address)}
+                {"via_device_id": group_parent(hass, address)}
                 if address and group_parent(hass, address)
                 else {}
             ),

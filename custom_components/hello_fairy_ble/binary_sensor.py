@@ -39,7 +39,7 @@ class GroupMembershipSensor(BinarySensorEntity):
             "identifiers": {(DOMAIN, config_entry.data["address"])},
             "name": config_entry.data.get(CONF_NAME, "Hello Fairy"),
             "manufacturer": "Hello Fairy",
-            **({"via_device": parent} if parent else {}),
+            **({"via_device_id": parent} if parent else {}),
         }
 
     @property

@@ -67,7 +67,7 @@ class HelloFairyLight(CoordinatorEntity[HelloFairyCoordinator], LightEntity):
             model=coordinator.device_name,
             serial_number=coordinator.device_address,
             identifiers={(DOMAIN, coordinator.device_address)},
-            **({"via_device": via} if via else {}),
+            **({"via_device_id": via} if via else {}),
         )
 
     @callback

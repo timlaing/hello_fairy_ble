@@ -83,6 +83,8 @@ class HelloFairyGroupSelect(SelectEntity):
         state = ensure_group_state(self.hass, self._entry.entry_id)
         if self._control == "effect":
             return WIRE_TO_EFFECT.get(state["direction"])
+        if self._control == "music_style":
+            return WIRE_TO_MUSIC_STYLE.get(state["music_style"])
         return state["mode"]
 
     async def async_select_option(self, option: str) -> None:
@@ -175,7 +177,7 @@ class HelloFairyCurtainSelect(SelectEntity):
         self._attr_device_info = {
             "identifiers": {(DOMAIN, config_entry.data["address"])},
             **(
-                {"via_device": group_parent(hass, config_entry.data["address"])}
+                {"via_device_id": group_parent(hass, config_entry.data["address"])}
                 if group_parent(hass, config_entry.data["address"])
                 else {}
             ),

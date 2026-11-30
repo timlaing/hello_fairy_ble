@@ -11,13 +11,16 @@ GROUP_MODES = ("Picture", "Color", "Sound")
 GROUP_STATE_KEY = f"{DOMAIN}_group_state"
 
 
-def group_parent(hass: HomeAssistant | None, address: str) -> tuple[str, str] | None:
-    """Return the virtual group device identifier for a member address."""
+def group_parent(hass: HomeAssistant | None, address: str) -> str | None:
+    """Return the device-registry id of the virtual group parent."""
     if hass is None:
         return None
+    from homeassistant.helpers import device_registry as dr
+
     for entry in hass.config_entries.async_entries(DOMAIN):
         if entry.data.get("entry_type") == "group" and address in entry.data.get("members", []):
-            return (DOMAIN, entry.unique_id)
+            device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, entry.unique_id)})
+            return device.id if device else None
     return None
 
 

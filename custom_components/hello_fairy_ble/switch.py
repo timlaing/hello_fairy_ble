@@ -59,7 +59,7 @@ class HelloFairyCurtainSwitch(CoordinatorEntity[HelloFairyCoordinator], SwitchEn
             identifiers={(DOMAIN, coordinator.device_address)},
             **(
                 {
-                    "via_device": group_parent(
+                    "via_device_id": group_parent(
                         getattr(coordinator, "hass", None), coordinator.device_address
                     )
                 }
@@ -136,7 +136,7 @@ class HelloFairyMusicSwitch(SwitchEntity):
         self._attr_device_info = {
             "identifiers": {(DOMAIN, config_entry.data["address"])},
             **(
-                {"via_device": group_parent(hass, config_entry.data["address"])}
+                {"via_device_id": group_parent(hass, config_entry.data["address"])}
                 if group_parent(hass, config_entry.data["address"])
                 else {}
             ),
