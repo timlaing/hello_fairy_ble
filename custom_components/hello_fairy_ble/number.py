@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 
 from homeassistant.components.number import NumberEntity, NumberMode
+from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant, callback
@@ -35,15 +36,16 @@ async def async_setup_entry(
                     ("picture_variant", 0, 255),
                     ("speed", 0, 100),
                     ("brightness", 0, 100),
+                    ("music_sensitivity", 1, 100),
                 )
             ]
         )
         async_add_entities([HelloFairyTimerNumber(hass, config_entry, True)])
+        async_add_entities([HelloFairyGroupMusicSwitch(hass, config_entry)])
         return
     data: RuntimeData = config_entry.runtime_data
     coordinator = data.coordinator
 
-    async_add_entities([HelloFairyPresetNumber(coordinator)])
     async_add_entities(
         [
             HelloFairyCurtainNumber(coordinator, control, low, high)
@@ -61,79 +63,6 @@ async def async_setup_entry(
         ]
     )
     async_add_entities([HelloFairyTimerNumber(hass, config_entry, False)])
-
-
-class HelloFairyPresetNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEntity):
-    """Number entity for Hello Fairy preset control."""
-
-    _attr_has_entity_name = True
-    _attr_translation_key = "preset"
-    _attr_icon = "mdi:palette"
-    _attr_mode = NumberMode.BOX
-    _attr_native_min_value = 1
-    _attr_native_max_value = 58
-    _attr_native_step = 1
-
-    def __init__(self, coordinator: HelloFairyCoordinator) -> None:
-        """Initialize the preset number entity."""
-        super().__init__(coordinator)
-
-        self._attr_unique_id = f"{coordinator.device_address}_preset"
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, coordinator.device_address)},
-            **(
-                {
-                    "via_device_id": group_parent(
-                        getattr(coordinator, "hass", None), coordinator.device_address
-                    )
-                }
-                if group_parent(getattr(coordinator, "hass", None), coordinator.device_address)
-                else {}
-            ),
-            "name": coordinator.device_name,
-            "manufacturer": "Hello Fairy",
-            "model": "BLE Fairy Lights",
-            "connections": {("bluetooth", coordinator.device_address)},
-        }
-
-    @property
-    def native_value(self) -> float | None:
-        """Return the current preset number."""
-        if self.coordinator.data and self.coordinator.data.current_preset:
-            return float(self.coordinator.data.current_preset)
-        return None
-
-    @property
-    def available(self) -> bool:
-        """Return if entity is available."""
-        return super().available and self.coordinator.data is not None
-
-    @property
-    def entity_registry_enabled_default(self) -> bool:
-        """Return if entity should be enabled when first added."""
-        return True
-
-    async def async_set_native_value(self, value: float) -> None:
-        """Set the preset number."""
-        preset_num = int(value)
-        _LOGGER.debug("Setting preset to %d", preset_num)
-
-        # Validate preset range
-        if preset_num < 1 or preset_num > 58:
-            _LOGGER.warning("Invalid preset number %d, must be between 1 and 58", preset_num)
-            return
-
-        try:
-            await async_stop_playlist(self.hass)
-            await self.coordinator.set_preset(preset_num)
-        except Exception as err:
-            _LOGGER.error("Failed to set preset to %d: %s", preset_num, err)
-            raise
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        """Handle updated data from the coordinator."""
-        self.async_write_ha_state()
 
 
 class HelloFairyCurtainNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEntity):
@@ -186,6 +115,8 @@ class HelloFairyCurtainNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEn
         number = int(value)
         if not self._attr_native_min_value <= number <= self._attr_native_max_value:
             raise ValueError(f"{self._control} out of range")
+        if self.hass:
+            await async_stop_playlist(self.hass)
         await getattr(self.coordinator, f"set_{self._control}")(number)
 
     @callback
@@ -360,4 +291,104 @@ class HelloFairyTimerNumber(NumberEntity):
             coordinator: HelloFairyCoordinator = self._entry.runtime_data.coordinator
             await coordinator.set_native("countdown", {"seconds": seconds, "power": True})
         self._value = minutes
+        self.async_write_ha_state()
+
+
+class HelloFairyGroupMusicNumber(NumberEntity):
+    """Music sensitivity for a virtual group."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "music_sensitivity"
+    _attr_icon = "mdi:tune"
+    _attr_mode = NumberMode.BOX
+    _attr_native_min_value = 1
+    _attr_native_max_value = 100
+    _attr_native_step = 1
+
+    def __init__(self, hass: HomeAssistant, config_entry: ConfigEntry) -> None:
+        self.hass = hass
+        self._entry = config_entry
+        self._attr_unique_id = f"group_{config_entry.entry_id}_music_sensitivity"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, config_entry.unique_id)},
+            "name": config_entry.data.get(CONF_NAME, "Curtain group"),
+            "manufacturer": "Hello Fairy",
+            "model": "Virtual curtain group",
+        }
+
+    @property
+    def native_value(self) -> float:
+        return float(ensure_group_state(self.hass, self._entry.entry_id)["music_sensitivity"])
+
+    async def async_set_native_value(self, value: float) -> None:
+        number = int(value)
+        if not self._attr_native_min_value <= number <= self._attr_native_max_value:
+            raise ValueError("music_sensitivity out of range")
+        state = ensure_group_state(self.hass, self._entry.entry_id)
+        await self.hass.services.async_call(
+            DOMAIN,
+            "curtain_group_mode",
+            {
+                "addresses": self._entry.data["members"],
+                "mode": "Sound",
+                "music_mode": state["music_style"],
+                "music_sensitivity": number,
+                "brightness": state["music_brightness"],
+                "hue": state["music_hue"],
+                "saturation": state["music_saturation"],
+                "auto_color": state["auto_color"],
+            },
+            blocking=True,
+        )
+        state["music_sensitivity"] = number
+        set_mode(self.hass, self._entry.entry_id, "Sound")
+        self.async_write_ha_state()
+
+
+class HelloFairyGroupMusicSwitch(SwitchEntity):
+    """Automatic colour switch for group music mode."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "music_auto_colour"
+    _attr_icon = "mdi:auto-fix"
+
+    def __init__(self, hass: HomeAssistant, config_entry: ConfigEntry) -> None:
+        self.hass = hass
+        self._entry = config_entry
+        self._attr_unique_id = f"group_{config_entry.entry_id}_music_auto_colour"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, config_entry.unique_id)},
+            "name": config_entry.data.get(CONF_NAME, "Curtain group"),
+            "manufacturer": "Hello Fairy",
+            "model": "Virtual curtain group",
+        }
+
+    @property
+    def is_on(self) -> bool:
+        return bool(ensure_group_state(self.hass, self._entry.entry_id)["auto_color"])
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set(False)
+
+    async def _set(self, enabled: bool) -> None:
+        state = ensure_group_state(self.hass, self._entry.entry_id)
+        await self.hass.services.async_call(
+            DOMAIN,
+            "curtain_group_mode",
+            {
+                "addresses": self._entry.data["members"],
+                "mode": "Sound",
+                "music_mode": state["music_style"],
+                "music_sensitivity": state["music_sensitivity"],
+                "brightness": state["music_brightness"],
+                "hue": state["music_hue"],
+                "saturation": state["music_saturation"],
+                "auto_color": enabled,
+            },
+            blocking=True,
+        )
+        state["auto_color"] = enabled
         self.async_write_ha_state()
