@@ -14,7 +14,39 @@ from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import selector
 
-from .const import DISCOVERY_NAMES, DOMAIN
+from .const import (
+    CONF_IDLE_DISCONNECT_SECONDS,
+    DEFAULT_IDLE_DISCONNECT_SECONDS,
+    DISCOVERY_NAMES,
+    DISCOVERY_SERVICE_UUID_PREFIX,
+    DISCOVERY_SERVICE_UUID_SUFFIX,
+    DOMAIN,
+    MAX_IDLE_DISCONNECT_SECONDS,
+)
+
+
+def _is_hello_fairy(discovery_info: BluetoothServiceInfoBleak) -> bool:
+    """Return True if the advertisement looks like a Hello Fairy device."""
+    if (discovery_info.name or "").startswith(DISCOVERY_NAMES):
+        return True
+    mac = discovery_info.address.replace(":", "").lower()
+    if len(mac) != 12:
+        return False
+    expected_uuid = (
+        f"{DISCOVERY_SERVICE_UUID_PREFIX}"
+        f"{mac[:4]}-{mac[4:8]}-{mac[8:12]}"
+        f"{DISCOVERY_SERVICE_UUID_SUFFIX}"
+    )
+    return any(uuid.lower() == expected_uuid for uuid in discovery_info.service_uuids)
+
+
+def _device_name(discovery_info: BluetoothServiceInfoBleak) -> str:
+    """Return the advertised name, or a Hello Fairy name for unnamed devices."""
+    name = discovery_info.name or ""
+    if name.startswith(DISCOVERY_NAMES):
+        return name
+    return f"Hello Fairy-{discovery_info.address.replace(':', '')[-4:].upper()}"
+
 
 ENTRY_TYPE_GROUP = "group"
 DEFAULT_GROUP_NAME = "Curtain group"
@@ -24,6 +56,12 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle Hello Fairy device and virtual-group config flows."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> HelloFairyOptionsFlow:
+        """Return the options flow for this handler."""
+        return HelloFairyOptionsFlow()
 
     def __init__(self) -> None:
         self._discovery_info: BluetoothServiceInfoBleak | None = None
@@ -74,17 +112,16 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
             address = discovery_info.address
             if address in current_addresses or address in self._discovered_devices:
                 continue
-            if not any(discovery_info.name.startswith(name) for name in DISCOVERY_NAMES):
+            if not _is_hello_fairy(discovery_info):
                 continue
             self._discovered_devices[address] = discovery_info
 
         if not self._discovered_devices:
             return self.async_abort(reason="no_devices_found")
 
-        device_list = {
-            address: discovery_info.name
-            for address, discovery_info in self._discovered_devices.items()
-        }
+        device_list = {}
+        for address, discovery_info in self._discovered_devices.items():
+            device_list[address] = _device_name(discovery_info)
         return self.async_show_form(
             step_id="device",
             data_schema=vol.Schema({vol.Required(CONF_ADDRESS): vol.In(device_list)}),
@@ -98,16 +135,16 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
         discovery_info = self._discovery_info
         if user_input is not None:
             return self.async_create_entry(
-                title=discovery_info.name,
+                title=_device_name(discovery_info),
                 data={
                     CONF_ADDRESS: discovery_info.address.upper(),
-                    CONF_NAME: discovery_info.name,
+                    CONF_NAME: _device_name(discovery_info),
                 },
             )
         return self.async_show_form(
             step_id="bluetooth_confirm",
             description_placeholders={
-                "name": discovery_info.name,
+                "name": _device_name(discovery_info),
                 "address": discovery_info.address,
             },
         )
@@ -224,15 +261,9 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
         )
 
-    @staticmethod
-    @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
-        """Keep the legacy per-device options flow for compatibility."""
-        return HelloFairyOptionsFlow()
-
 
 class HelloFairyOptionsFlow(OptionsFlow):
-    """Legacy per-device group membership (superseded by virtual group entries)."""
+    """Legacy group membership and idle BLE disconnect options."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         if user_input is not None:
@@ -245,19 +276,35 @@ class HelloFairyOptionsFlow(OptionsFlow):
                     errors={"group_members": "duplicate_members"},
                     data_schema=self._schema(members),
                 )
-            return self.async_create_entry(title="", data={"group_members": members})
+            return self.async_create_entry(
+                title="",
+                data={
+                    "group_members": members,
+                    CONF_IDLE_DISCONNECT_SECONDS: int(user_input[CONF_IDLE_DISCONNECT_SECONDS]),
+                },
+            )
 
+        options = self.config_entry.options
         return self.async_show_form(
             step_id="init",
-            data_schema=self._schema(self.config_entry.options.get("group_members", [])),
+            data_schema=self._schema(
+                list(options.get("group_members", [])),
+                int(options.get(CONF_IDLE_DISCONNECT_SECONDS, DEFAULT_IDLE_DISCONNECT_SECONDS)),
+            ),
         )
 
     @staticmethod
-    def _schema(members: list[str]) -> vol.Schema:
+    def _schema(
+        members: list[str],
+        idle_seconds: int = DEFAULT_IDLE_DISCONNECT_SECONDS,
+    ) -> vol.Schema:
         return vol.Schema(
             {
                 vol.Optional("group_members", default=members): vol.All(
                     cv.ensure_list, [cv.string], vol.Length(max=8)
-                )
+                ),
+                vol.Required(CONF_IDLE_DISCONNECT_SECONDS, default=idle_seconds): vol.All(
+                    vol.Coerce(int), vol.Range(min=0, max=MAX_IDLE_DISCONNECT_SECONDS)
+                ),
             }
         )
