@@ -145,6 +145,10 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
     async def set_power(self, state: bool, *, force: bool = False):
         """Set power state."""
         await self._api.set_power(state, force=force)
+        # Push the new state to entities immediately. Without this, the group
+        # light reads stale member states after a power-off and shows "on"
+        # until a device status notification arrives (needing a second tap).
+        self._async_push_data()
 
     async def set_brightness(self, brightness: int):
         """Set brightness (0-100)."""
