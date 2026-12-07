@@ -104,9 +104,15 @@ async def test_picture_number_rejects_out_of_range():
 async def test_options_flow_persists_ordered_group_members(hass, socket_enabled):
     entry, coordinator = _entry(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    # Upstream options flow is a menu; connection holds the legacy group field.
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "connection"}
+    )
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"group_members": [ADDRESS, SECOND]}
+        result["flow_id"],
+        {"group_members": [ADDRESS, SECOND], "idle_disconnect_seconds": 0},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options["group_members"] == [ADDRESS, SECOND]
@@ -116,7 +122,11 @@ async def test_options_flow_rejects_duplicate_members(hass, socket_enabled):
     entry, coordinator = _entry(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"group_members": [ADDRESS, ADDRESS]}
+        result["flow_id"], {"next_step_id": "connection"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"group_members": [ADDRESS, ADDRESS], "idle_disconnect_seconds": 0},
     )
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"group_members": "duplicate_members"}
