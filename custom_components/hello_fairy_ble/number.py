@@ -136,7 +136,9 @@ class HelloFairyGroupNumber(NumberEntity):
         self.hass = hass
         self._entry = config_entry
         self._control = control
-        self._attr_translation_key = control
+        # Upstream added a 0x0C "Speed" number with the same translation key.
+        # Our group speed is the D8/05 picture field, so use a distinct key.
+        self._attr_translation_key = "picture_speed" if control == "speed" else control
         self._attr_icon = {
             "speed": "mdi:speedometer",
             "brightness": "mdi:brightness-6",
