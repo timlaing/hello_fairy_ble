@@ -1266,7 +1266,10 @@ class HelloFairyAPI(NativeControls):
         async with self._command_lock:
             await self._prepare_diy_locked()
             if not self.state:
-                await self._write_packet_locked(bytes.fromhex("aa020101ae"), expect_ack=True)
+                packet = frame_curtain(
+                    [0xAA, 0x02, 0x01, 0x01], bsl78a=is_bsl78a(self._device_info)
+                )
+                await self._write_packet_locked(packet, expect_ack=True)
                 self.state = True
                 await asyncio.sleep(0.1)
             # Explicit request resets the mode even if our cache thinks it is set.
@@ -1729,7 +1732,10 @@ class HelloFairyAPI(NativeControls):
             stage = "power"
             try:
                 if not self.state:
-                    await self._write_packet_locked(bytes.fromhex("aa020101ae"), expect_ack=True)
+                    packet = frame_curtain(
+                        [0xAA, 0x02, 0x01, 0x01], bsl78a=is_bsl78a(self._device_info)
+                    )
+                    await self._write_packet_locked(packet, expect_ack=True)
                     self.state = True
                     await asyncio.sleep(0.15)
                 for stage, packet, wait in steps:

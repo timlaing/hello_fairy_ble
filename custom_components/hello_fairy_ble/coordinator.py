@@ -416,7 +416,7 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         for query in (self._api.query_flip, self._api.query_remote):
             try:
                 await query()
-            except TimeoutError, ConnectionError, RuntimeError:
+            except TimeoutError, ConnectionError, RuntimeError, ValueError:
                 # A failed optional query must not discard the main report.
                 pass
         self._async_push_data()
