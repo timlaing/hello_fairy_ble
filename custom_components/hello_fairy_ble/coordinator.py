@@ -337,31 +337,45 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         state["direction"] = int(value)
         await self.set_builtin_picture(**state)
 
+    def _group_members_for_recovery(self) -> list[str]:
+        """Membership from device options, falling back to the virtual group entry."""
+        members = [
+            str(member).strip().upper()
+            for member in self.config_entry.options.get("group_members", [])
+        ]
+        # An explicit release (curtain_release_group) wins over the fallback.
+        if members or self.config_entry.options.get("group_released"):
+            return members
+        address = self.device_address.upper()
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            if entry.data.get("entry_type") != "group":
+                continue
+            group_members = [
+                str(member).strip().upper() for member in entry.data.get("members", [])
+            ]
+            if address in group_members:
+                return group_members
+        return members
+
+    async def _recover_profile_if_needed(self) -> bool:
+        """Identify an offline-at-startup member once, bounded, before assignment."""
+        if self.curtain_profile_captured:
+            return True
+        try:
+            await self.request_status()
+        except (ValueError, ConnectionError, TimeoutError, RuntimeError) as err:
+            _LOGGER.debug("Could not identify %s for group recovery: %s", self.device_address, err)
+            return False
+        return self.curtain_profile_captured
+
     async def async_maybe_reapply_group(self) -> None:
         """Reapply persisted native group intent after identity is verified.
 
         Cooldown-bounded and independent of ordinary individual commands, so
         reconnect advertisements cannot continuously rewrite native settings.
         """
-        members = [
-            str(member).strip().upper()
-            for member in self.config_entry.options.get("group_members", [])
-        ]
+        members = self._group_members_for_recovery()
         address = self.device_address.upper()
-        if not members and not self.config_entry.options.get("group_released"):
-            # Virtual group entries keep membership (and order) only on the
-            # group entry; fall back to it so a member that was offline during
-            # group setup can still recover its native assignment later. An
-            # explicit release (curtain_release_group) wins over the fallback.
-            for entry in self.hass.config_entries.async_entries(DOMAIN):
-                if entry.data.get("entry_type") != "group":
-                    continue
-                group_members = [
-                    str(member).strip().upper() for member in entry.data.get("members", [])
-                ]
-                if address in group_members:
-                    members = group_members
-                    break
         if address not in members:
             return
         now = time.monotonic()
@@ -371,17 +385,8 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         ):
             return
         self._last_group_reapply = now
-        if not self.curtain_profile_captured:
-            # The member may have been offline at startup, leaving no cached
-            # profile. Do one bounded identification attempt on this
-            # advertisement; only an exact verified profile gets the write.
-            try:
-                await self.request_status()
-            except (ValueError, ConnectionError, TimeoutError, RuntimeError) as err:
-                _LOGGER.debug("Could not identify %s for group recovery: %s", address, err)
-                return
-            if not self.curtain_profile_captured:
-                return
+        if not await self._recover_profile_if_needed():
+            return
         try:
             await self.configure_native_group(members.index(address), len(members), 1)
         except (ValueError, ConnectionError, TimeoutError) as err:
