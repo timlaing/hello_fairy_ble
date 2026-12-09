@@ -233,11 +233,10 @@ class HelloFairyConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         schema = vol.Schema(
             {
-                vol.Required(
-                    f"order_{index}",
-                    default=index + 1,
-                    description=names[address],
-                ): number
+                # Field labels/names come from the translations
+                # (data_description placeholders); a raw string here would
+                # crash HA's voluptuous_serialize when rendering the form.
+                vol.Required(f"order_{index}", default=index + 1): number
                 for index, address in enumerate(members)
             }
         )
