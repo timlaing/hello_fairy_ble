@@ -840,7 +840,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 class _GroupRuntimeCoordinator:
     """Minimal runtime object for a virtual group entry."""
 
-    async def async_shutdown(self) -> None:
+    async def async_shutdown(self) -> None:  # NOSONAR - awaited by HA shutdown contract
         return None
 
 

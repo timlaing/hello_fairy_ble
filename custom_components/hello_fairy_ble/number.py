@@ -20,6 +20,12 @@ from .library import async_stop_playlist
 
 _LOGGER = logging.getLogger(__name__)
 
+MANUFACTURER = "Hello Fairy"
+MODEL_LIGHT = "BLE Fairy Lights"
+ICON_IMAGE = "mdi:image"
+ICON_SPEED = "mdi:speedometer"
+ICON_TUNE = "mdi:tune"
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -90,8 +96,8 @@ class HelloFairyPresetNumber(CoordinatorEntity[HelloFairyCoordinator], RestoreEn
         self._attr_device_info = {
             "identifiers": {(DOMAIN, coordinator.device_address)},
             "name": coordinator.device_name,
-            "manufacturer": "Hello Fairy",
-            "model": "BLE Fairy Lights",
+            "manufacturer": MANUFACTURER,
+            "model": MODEL_LIGHT,
             "connections": {("bluetooth", coordinator.device_address)},
         }
 
@@ -175,9 +181,7 @@ class HelloFairyCurtainNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEn
         self._attr_translation_key = control
         self._attr_native_min_value = low
         self._attr_native_max_value = high
-        self._attr_icon = (
-            "mdi:image" if control.endswith(("primary", "variant")) else "mdi:speedometer"
-        )
+        self._attr_icon = ICON_IMAGE if control.endswith(("primary", "variant")) else ICON_SPEED
         self._attr_unique_id = f"{coordinator.device_address}_{control}"
         self._attr_device_info = {
             "identifiers": {(DOMAIN, coordinator.device_address)},
@@ -191,8 +195,8 @@ class HelloFairyCurtainNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEn
                 else {}
             ),
             "name": coordinator.device_name,
-            "manufacturer": "Hello Fairy",
-            "model": "BLE Fairy Lights",
+            "manufacturer": MANUFACTURER,
+            "model": MODEL_LIGHT,
             "connections": {("bluetooth", coordinator.device_address)},
         }
 
@@ -236,11 +240,11 @@ class HelloFairyGroupNumber(NumberEntity):
         # Our group speed is the D8/05 picture field, so use a distinct key.
         self._attr_translation_key = "picture_speed" if control == "speed" else control
         self._attr_icon = {
-            "speed": "mdi:speedometer",
+            "speed": ICON_SPEED,
             "brightness": "mdi:brightness-6",
-            "picture_primary": "mdi:image",
-            "picture_variant": "mdi:image",
-            "music_sensitivity": "mdi:tune",
+            "picture_primary": ICON_IMAGE,
+            "picture_variant": ICON_IMAGE,
+            "music_sensitivity": ICON_TUNE,
         }[control]
         self._attr_native_min_value = low
         self._attr_native_max_value = high
@@ -248,7 +252,7 @@ class HelloFairyGroupNumber(NumberEntity):
         self._attr_device_info = {
             "identifiers": {(DOMAIN, config_entry.unique_id)},
             "name": config_entry.data.get(CONF_NAME, "Curtain group"),
-            "manufacturer": "Hello Fairy",
+            "manufacturer": MANUFACTURER,
             "model": "Virtual curtain group",
         }
 
@@ -298,7 +302,7 @@ class HelloFairyMusicNumber(NumberEntity):
         self._control = control
         self._attr_translation_key = control
         self._attr_icon = {
-            "music_sensitivity": "mdi:tune",
+            "music_sensitivity": ICON_TUNE,
             "music_hue": "mdi:palette",
             "music_saturation": "mdi:format-color-fill",
         }[control]
@@ -312,8 +316,8 @@ class HelloFairyMusicNumber(NumberEntity):
                 if group_parent(hass, config_entry.data["address"])
                 else {}
             ),
-            "name": config_entry.data.get(CONF_NAME, "Hello Fairy"),
-            "manufacturer": "Hello Fairy",
+            "name": config_entry.data.get(CONF_NAME, MANUFACTURER),
+            "manufacturer": MANUFACTURER,
         }
 
     @property
@@ -357,14 +361,14 @@ class HelloFairyTimerNumber(NumberEntity):
         self._is_group = is_group
         address = None if is_group else config_entry.data["address"]
         ident = config_entry.unique_id if is_group else address
-        name = config_entry.data.get(CONF_NAME, "Hello Fairy")
+        name = config_entry.data.get(CONF_NAME, MANUFACTURER)
         self._attr_unique_id = (
             f"group_{config_entry.entry_id}_timer" if is_group else f"{address}_timer"
         )
         self._attr_device_info = {
             "identifiers": {(DOMAIN, ident)},
             "name": name,
-            "manufacturer": "Hello Fairy",
+            "manufacturer": MANUFACTURER,
             **(
                 {"via_device_id": group_parent(hass, address)}
                 if address and group_parent(hass, address)
@@ -399,7 +403,7 @@ class HelloFairyGroupMusicNumber(NumberEntity):
 
     _attr_has_entity_name = True
     _attr_translation_key = "music_sensitivity"
-    _attr_icon = "mdi:tune"
+    _attr_icon = ICON_TUNE
     _attr_mode = NumberMode.BOX
     _attr_native_min_value = 1
     _attr_native_max_value = 100
@@ -412,7 +416,7 @@ class HelloFairyGroupMusicNumber(NumberEntity):
         self._attr_device_info = {
             "identifiers": {(DOMAIN, config_entry.unique_id)},
             "name": config_entry.data.get(CONF_NAME, "Curtain group"),
-            "manufacturer": "Hello Fairy",
+            "manufacturer": MANUFACTURER,
             "model": "Virtual curtain group",
         }
 
@@ -450,7 +454,7 @@ class HelloFairySpeedNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEnti
 
     _attr_has_entity_name = True
     _attr_translation_key = "speed"
-    _attr_icon = "mdi:speedometer"
+    _attr_icon = ICON_SPEED
     _attr_mode = NumberMode.SLIDER
     _attr_native_min_value = 0
     _attr_native_max_value = 100
@@ -464,8 +468,8 @@ class HelloFairySpeedNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEnti
         self._attr_device_info = {
             "identifiers": {(DOMAIN, coordinator.device_address)},
             "name": coordinator.device_name,
-            "manufacturer": "Hello Fairy",
-            "model": "BLE Fairy Lights",
+            "manufacturer": MANUFACTURER,
+            "model": MODEL_LIGHT,
             "connections": {("bluetooth", coordinator.device_address)},
         }
 

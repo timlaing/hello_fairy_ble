@@ -12,6 +12,7 @@ from .const import DOMAIN
 from .coordinator import HelloFairyCoordinator
 from .group_state import ensure_group_state, group_parent, set_mode
 
+MANUFACTURER = "Hello Fairy"
 GROUP_MODES = ("Picture", "Color", "Sound")
 GROUP_EFFECTS = ("Still", "Up", "Down", "Left", "Right", "Blink", "Breathe")
 GROUP_MUSIC_STYLES = ("Energy", "Rhythm", "Rolling", "Spectrum")
@@ -21,7 +22,7 @@ MUSIC_STYLE_TO_WIRE = {name: index + 1 for index, name in enumerate(GROUP_MUSIC_
 WIRE_TO_MUSIC_STYLE = {index: name for name, index in MUSIC_STYLE_TO_WIRE.items()}
 
 
-async def async_setup_entry(
+async def async_setup_entry(  # NOSONAR - HA platform contract requires async
     hass: HomeAssistant,
     config_entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
@@ -74,7 +75,7 @@ class HelloFairyGroupSelect(SelectEntity):
         self._attr_device_info = {
             "identifiers": {(DOMAIN, config_entry.unique_id)},
             "name": config_entry.data.get(CONF_NAME, "Curtain group"),
-            "manufacturer": "Hello Fairy",
+            "manufacturer": MANUFACTURER,
             "model": "Virtual curtain group",
         }
 
@@ -181,8 +182,8 @@ class HelloFairyCurtainSelect(SelectEntity):
                 if group_parent(hass, config_entry.data["address"])
                 else {}
             ),
-            "name": config_entry.data.get(CONF_NAME, "Hello Fairy"),
-            "manufacturer": "Hello Fairy",
+            "name": config_entry.data.get(CONF_NAME, MANUFACTURER),
+            "manufacturer": MANUFACTURER,
         }
 
     @property

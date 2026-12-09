@@ -69,20 +69,6 @@
             "no_curtains_configured": "Zuerst mindestens zwei einzelne Gardinen hinzufügen",
             "not_group": "Nur virtuelle Gruppen können hier neu konfiguriert werden"
         },
-        "options": {
-            "step": {
-                "init": {
-                    "title": "Natives Gardinen-Gruppenmitglied",
-                    "description": "Konfigurierte Gardinen von links nach rechts auflisten. Leer lassen für keine Gruppe.",
-                    "data": {
-                        "group_members": "Geordnete Geräteadressen"
-                    }
-                }
-            },
-            "error": {
-                "duplicate_members": "Jedes Gerät darf nur einmal erscheinen"
-            }
-        },
         "error": {
             "duplicate_members": "Jede Gardine darf nur einmal erscheinen",
             "need_two_members": "Mindestens zwei Gardinen auswählen"
@@ -104,7 +90,8 @@
                 "title": "Bluetooth-Verbindung",
                 "description": "Legen Sie eine Inaktivitätsverzögerung für die Bluetooth-Trennung (in Sekunden) fest, um die BLE-Verbindung nach Befehlen zu schließen. 0 lässt die Verbindung dauerhaft geöffnet (Standard). Werte wie 3–10 Sekunden können LED-Streifen-Flackern durch dauerhafte BLE-Verbindungspakete beheben.",
                 "data": {
-                    "idle_disconnect_seconds": "Verzögerung bis zur Bluetooth-Trennung bei Inaktivität (Sekunden)"
+                    "idle_disconnect_seconds": "Verzögerung der Bluetooth-Trennung im Leerlauf (Sekunden)",
+                    "group_members": "Gruppenmitglieder (von links nach rechts; leer lassen für keine)"
                 }
             },
             "edit_pattern": {
@@ -183,33 +170,13 @@
         },
         "select": {
             "operating_mode": {
-                "name": "Modus",
-                "state": {
-                    "Picture": "Bild",
-                    "Color": "Farbe",
-                    "Sound": "Ton"
-                }
+                "name": "Modus"
             },
             "effect": {
-                "name": "Effekt",
-                "state": {
-                    "Still": "Statisch",
-                    "Up": "Oben",
-                    "Down": "Unten",
-                    "Left": "Links",
-                    "Right": "Rechts",
-                    "Blink": "Blinken",
-                    "Breathe": "Atmen"
-                }
+                "name": "Effekt"
             },
             "music_style": {
-                "name": "Musikstil",
-                "state": {
-                    "Energy": "Energie",
-                    "Rhythm": "Rhythmus",
-                    "Rolling": "Welle",
-                    "Spectrum": "Spektrum"
-                }
+                "name": "Musikstil"
             }
         },
         "binary_sensor": {

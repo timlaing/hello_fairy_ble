@@ -158,7 +158,8 @@ async def test_group_light_and_picture_numbers_call_group_actions(hass):
 
         await number_brightness.async_set_native_value(80)
         payload = call.await_args.args[2]
-        assert payload["speed"] == 25 and payload["brightness"] == 80
+        assert payload["speed"] == 25
+        assert payload["brightness"] == 80
 
 
 async def test_group_mode_and_effect_selects(hass):

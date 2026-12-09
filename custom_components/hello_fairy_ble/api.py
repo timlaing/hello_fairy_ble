@@ -1314,13 +1314,18 @@ class HelloFairyAPI(NativeControls):
             self._in_draw_mode = False
             await self._enter_draw_mode_locked()
 
+    @property
+    def _profile_identified(self) -> bool:
+        """True once the current connection has been identified."""
+        return self._info_client is self._client
+
     async def _read_device_info_locked(self) -> None:
         """Read GetDeviceInfo once for this exact connection."""
         assert self._client is not None
-        if self._info_client is self._client:
+        if self._profile_identified:
             return
         await self._read_device_info_best_effort_locked()
-        if self._info_client is not self._client:
+        if not self._profile_identified:
             raise RuntimeError(
                 "Device capabilities could not be read; standard light controls remain available"
             )

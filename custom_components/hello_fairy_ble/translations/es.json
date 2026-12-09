@@ -69,20 +69,6 @@
             "no_curtains_configured": "Añade al menos dos cortinas individuales primero",
             "not_group": "Solo los grupos virtuales se pueden reconfigurar aquí"
         },
-        "options": {
-            "step": {
-                "init": {
-                    "title": "Grupo nativo de cortinas",
-                    "description": "Enumera las cortinas configuradas de izquierda a derecha. Deja vacío para sin grupo.",
-                    "data": {
-                        "group_members": "Direcciones ordenadas"
-                    }
-                }
-            },
-            "error": {
-                "duplicate_members": "Cada dispositivo solo puede aparecer una vez"
-            }
-        },
         "error": {
             "duplicate_members": "Cada cortina solo puede aparecer una vez",
             "need_two_members": "Selecciona al menos dos cortinas"
@@ -104,7 +90,8 @@
                 "title": "Conexión Bluetooth",
                 "description": "Establece un retraso de desconexión Bluetooth por inactividad (en segundos) para cerrar la conexión BLE después de enviar comandos. 0 mantiene la conexión abierta (predeterminado). Valores como 3–10 segundos pueden evitar el parpadeo en tiras LED causado por mantener la conexión BLE activa.",
                 "data": {
-                    "idle_disconnect_seconds": "Retraso de desconexión Bluetooth por inactividad (segundos)"
+                    "idle_disconnect_seconds": "Retardo de desconexión Bluetooth inactivo (segundos)",
+                    "group_members": "Miembros del grupo (de izquierda a derecha; vacío para ninguno)"
                 }
             },
             "edit_pattern": {
@@ -183,33 +170,13 @@
         },
         "select": {
             "operating_mode": {
-                "name": "Modo",
-                "state": {
-                    "Picture": "Imagen",
-                    "Color": "Color",
-                    "Sound": "Sonido"
-                }
+                "name": "Modo"
             },
             "effect": {
-                "name": "Efecto",
-                "state": {
-                    "Still": "Quieto",
-                    "Up": "Arriba",
-                    "Down": "Abajo",
-                    "Left": "Izquierda",
-                    "Right": "Derecha",
-                    "Blink": "Parpadeo",
-                    "Breathe": "Respiración"
-                }
+                "name": "Efecto"
             },
             "music_style": {
-                "name": "Estilo de música",
-                "state": {
-                    "Energy": "Energía",
-                    "Rhythm": "Ritmo",
-                    "Rolling": "Ondas",
-                    "Spectrum": "Espectro"
-                }
+                "name": "Estilo de música"
             }
         },
         "binary_sensor": {

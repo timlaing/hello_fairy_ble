@@ -69,20 +69,6 @@
             "no_curtains_configured": "Add at least two individual curtains first",
             "not_group": "Only virtual groups can be reconfigured here"
         },
-        "options": {
-            "step": {
-                "init": {
-                    "title": "Native curtain group",
-                    "description": "List configured curtains in left-to-right order. Leave empty for no group.",
-                    "data": {
-                        "group_members": "Ordered curtain addresses"
-                    }
-                }
-            },
-            "error": {
-                "duplicate_members": "Each curtain may appear only once"
-            }
-        },
         "error": {
             "duplicate_members": "Each curtain may appear only once",
             "need_two_members": "Select at least two curtains"
@@ -104,7 +90,8 @@
                 "title": "Bluetooth connection",
                 "description": "Set an idle Bluetooth disconnect delay (in seconds) to close the BLE connection after commands finish. Set to 0 to stay connected (default). Values like 3–10 seconds can eliminate LED strip flickering caused by persistent BLE connection polling and allow concurrent phone app/remote use.",
                 "data": {
-                    "idle_disconnect_seconds": "Idle Bluetooth disconnect delay (seconds)"
+                    "idle_disconnect_seconds": "Idle Bluetooth disconnect delay (seconds)",
+                    "group_members": "Group members (left-to-right; leave empty for none)"
                 }
             },
             "edit_pattern": {
@@ -202,33 +189,13 @@
         },
         "select": {
             "operating_mode": {
-                "name": "Mode",
-                "state": {
-                    "Picture": "Picture",
-                    "Color": "Color",
-                    "Sound": "Sound"
-                }
+                "name": "Mode"
             },
             "effect": {
-                "name": "Effect",
-                "state": {
-                    "Still": "Still",
-                    "Up": "Up",
-                    "Down": "Down",
-                    "Left": "Left",
-                    "Right": "Right",
-                    "Blink": "Blink",
-                    "Breathe": "Breathe"
-                }
+                "name": "Effect"
             },
             "music_style": {
-                "name": "Music style",
-                "state": {
-                    "Energy": "Energy",
-                    "Rhythm": "Rhythm",
-                    "Rolling": "Rolling",
-                    "Spectrum": "Spectrum"
-                }
+                "name": "Music style"
             }
         },
         "binary_sensor": {

@@ -12,7 +12,7 @@ from .const import DOMAIN
 from .group_state import group_parent
 
 
-async def async_setup_entry(
+async def async_setup_entry(  # NOSONAR - HA platform contract requires async
     hass: HomeAssistant,
     config_entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,

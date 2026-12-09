@@ -157,7 +157,7 @@ async def test_group_reapply_is_throttled_and_profile_gated():
     reapply = object.__new__(HelloFairyCoordinator)
     reapply.config_entry = entry
     reapply.device_address = ADDRESS
-    reapply._last_group_reapply = 0.0
+    reapply._last_group_reapply = None
     reapply.configure_native_group = AsyncMock()
     reapply._api = SimpleNamespace(curtain_profile_captured=False)
     await reapply.async_maybe_reapply_group()

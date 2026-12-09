@@ -21,9 +21,10 @@ from .coordinator import HelloFairyCoordinator
 from .group_state import ensure_group_state, group_parent
 
 _LOGGER = logging.getLogger(__name__)
+MANUFACTURER = "Hello Fairy"
 
 
-async def async_setup_entry(
+async def async_setup_entry(  # NOSONAR - HA platform contract requires async
     hass: HomeAssistant,
     config_entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
@@ -54,7 +55,7 @@ class HelloFairyCurtainSwitch(CoordinatorEntity[HelloFairyCoordinator], SwitchEn
         self._attr_name = name
         self._attr_unique_id = f"{coordinator.device_address}_{control}"
         self._attr_device_info = DeviceInfo(
-            manufacturer="Hello Fairy",
+            manufacturer=MANUFACTURER,
             model=coordinator.device_name,
             serial_number=coordinator.device_address,
             identifiers={(DOMAIN, coordinator.device_address)},
@@ -141,8 +142,8 @@ class HelloFairyMusicSwitch(SwitchEntity):
                 if group_parent(hass, config_entry.data["address"])
                 else {}
             ),
-            "name": config_entry.data.get(CONF_NAME, "Hello Fairy"),
-            "manufacturer": "Hello Fairy",
+            "name": config_entry.data.get(CONF_NAME, MANUFACTURER),
+            "manufacturer": MANUFACTURER,
         }
 
     @property
@@ -183,7 +184,7 @@ class HelloFairyGroupMusicSwitch(SwitchEntity):
         self._attr_device_info = {
             "identifiers": {(DOMAIN, config_entry.unique_id)},
             "name": config_entry.data.get(CONF_NAME, "Curtain group"),
-            "manufacturer": "Hello Fairy",
+            "manufacturer": MANUFACTURER,
             "model": "Virtual curtain group",
         }
 

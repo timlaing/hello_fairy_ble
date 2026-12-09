@@ -63,7 +63,8 @@ def _captured_row_major_frame():
     wire = []
     for value in CAPTURED_IMAGE:
         decoded = decode_static_packet(bytes.fromhex(value))
-        assert decoded is not None and decoded["leading_byte"] == 0
+        assert decoded is not None
+        assert decoded["leading_byte"] == 0
         for index, colour in decoded["records"]:
             assert index == len(wire)
             wire.append(colour)
