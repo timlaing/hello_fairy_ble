@@ -1,6 +1,6 @@
 # String light protocol
 
-The basic light commands were first documented in the [ESPHome project](https://community.home-assistant.io/t/control-hello-fairy-ble-string-lights-with-esphome/818595) and its [fairy.yaml configuration](fairy.yaml). The Home Assistant integration sends them over a local Bluetooth adapter or an active Bluetooth proxy. For 20×20 curtain uploads and native curtain controls, see the [curtain protocol](PROTOCOL_CURTAIN.md).
+The basic light commands were first documented in the [ESPHome project](https://community.home-assistant.io/t/control-hello-fairy-ble-string-lights-with-esphome/818595) and its [fairy.yaml configuration](../fairy.yaml). The Home Assistant integration sends them over a local Bluetooth adapter or an active Bluetooth proxy. For 20×20 curtain uploads and native curtain controls, see the [curtain protocol](PROTOCOL_CURTAIN.md).
 
 ## BLE service and characteristics
 
@@ -39,7 +39,7 @@ Offsets below are zero-based from the `AA` prefix of a status (`01`) packet, not
 
 DIY type 1 strings hold one picture: the last upload. The controller reports scene **201** while it is showing; that number does not identify a saved pattern or let the integration recall one. Home Assistant stores named patterns locally and uploads the pixels again on recall.
 
-The [string upload implementation](custom_components/hello_fairy_ble/string_protocol.py) follows the sequence tested on string hardware by [vfxsoup/fairy-lights](https://github.com/vfxsoup/fairy-lights):
+The [string upload implementation](../custom_components/hello_fairy_ble/string_protocol.py) follows the sequence tested on string hardware by [vfxsoup/fairy-lights](https://github.com/vfxsoup/fairy-lights):
 
 1. Send `D0` clear (action `03`), then `D0` begin (`00`).
 2. Send `DA` packets for slot `01`, each containing LED index (two bytes) and color (one byte) entries. Color bytes 0–180 encode hue in two-degree steps; 254 is off and 255 is white.

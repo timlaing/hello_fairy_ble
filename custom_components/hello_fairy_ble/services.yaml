@@ -315,7 +315,7 @@ playlist_resume:
 
 native_control:
   name: Native curtain control
-  description: Explicit experimental native action for the researched 25025 firmware 4.6.0 curtain. Inspect first. Mutations stop Studio background playback, run once, and require device readback; physical confirmation is separate. See STUDIO_GUIDE.md.
+  description: Explicit experimental native action for the researched 25025 firmware 4.6.0 curtain. Inspect first. Mutations stop Studio background playback, run once, and require device readback; physical confirmation is separate. See docs/STUDIO_GUIDE.md.
   fields:
     address:
       name: One configured curtain address
@@ -330,7 +330,7 @@ native_control:
           options: [inspect, music, scene_speed, clock_sync, countdown, timer]
     payload:
       name: Settings for the selected action
-      description: Inspect and clock_sync use an empty object. Other settings are documented in STUDIO_GUIDE.md. Invalid settings are rejected before any connection or playback stop.
+      description: Inspect and clock_sync use an empty object. Other settings are documented in docs/STUDIO_GUIDE.md. Invalid settings are rejected before any connection or playback stop.
       default: {}
       selector:
         object:
