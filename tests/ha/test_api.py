@@ -416,7 +416,9 @@ def _make_pool_harness(pool, count):
             active.discard(address)
 
         async def write(uuid, packet, response):
-            if packet[1] in (2, 3):
+            if packet[:3] == b"\xaa\x00\x00":
+                await owner._handle_notification(None, bytearray(INFO_PACKET))
+            elif packet[1] in (2, 3):
                 cmd = packet[1]
                 await owner._handle_notification(None, bytearray([170, cmd, 0, (170 + cmd) & 255]))
 
@@ -708,7 +710,9 @@ def _make_reconnectable_harness(api):
             fake.is_connected = False
 
         async def write(uuid, packet, response):
-            if packet[1] in (2, 3):
+            if packet[:3] == b"\xaa\x00\x00":
+                await api._handle_notification(None, bytearray(INFO_PACKET))
+            elif packet[1] in (2, 3):
                 cmd = packet[1]
                 await api._handle_notification(None, bytearray([170, cmd, 0, (170 + cmd) & 255]))
 
@@ -754,7 +758,8 @@ async def test_idle_disconnect_closes_after_delay_and_reconnects_on_next_command
             await api.set_color_hsv(240, 100, 80)
             assert len(clients) == 2
             assert api.has_active_connection
-            clients[1].write_gatt_char.assert_awaited_once()
+            # One profile probe on the fresh connection, then the colour write.
+            assert clients[1].write_gatt_char.await_args.args[1][1] == 0x03
             clients[1].disconnect.assert_not_awaited()
 
             await asyncio.sleep(0.08)

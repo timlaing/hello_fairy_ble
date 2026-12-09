@@ -306,6 +306,8 @@ class HelloFairyAPI(NativeControls):
         self._reported_status: dict | None = None
         self._device_info: dict | None = None
         self._info_client: BleakClient | None = None
+        # Connection the profile probe already ran on, so it runs at most once.
+        self._probed_client: BleakClient | None = None
         self._info_event = asyncio.Event()
         self._status_event = asyncio.Event()
         self._ack_event = asyncio.Event()
@@ -484,6 +486,7 @@ class HelloFairyAPI(NativeControls):
         self._verified_diy_client = None
         self._verified_diy_source = None
         self._info_client = None
+        self._probed_client = None
         self._reset_native_session()
         self._in_draw_mode = False
         try:
@@ -581,6 +584,7 @@ class HelloFairyAPI(NativeControls):
         self._verified_diy_client = None
         self._verified_diy_source = None
         self._info_client = None
+        self._probed_client = None
         stage = "BLE connect"
         try:
             # Use bleak_retry_connector for robust connection handling
@@ -692,9 +696,15 @@ class HelloFairyAPI(NativeControls):
         The captured BSL78A profile answers ``AA 00 00 BB``; the legacy profile
         uses ``AA 00 00 AA``. Both are read-only. Stop at the first reply so a
         device is never sent a second query it does not need.
+
+        The probe runs at most once per connection: a device that never answers
+        must not pay the query timeouts before every command.
         """
         if self._info_client is self._client:
             return
+        if self._client is None or getattr(self, "_probed_client", None) is self._client:
+            return
+        self._probed_client = self._client
         for packet in (bytes.fromhex("aa0000bb"), build_packet(0x00, [])):
             self._info_event.clear()
             await self._write_packet_locked(packet, expect_ack=False)
@@ -709,6 +719,10 @@ class HelloFairyAPI(NativeControls):
     async def _send_command(self, command: list[int], expect_ack: bool = True) -> None:
         """Send an existing AA-prefixed command, optionally waiting for its ACK."""
         async with self._command_lock:
+            # Connect first: when disconnected both clients are None, and the
+            # probe check below would otherwise be skipped entirely.
+            if self._client is None:
+                await self._ensure_connected()
             if self._info_client is not self._client:
                 await self._read_device_info_best_effort_locked()
             # Legacy profiles keep the additive checksum. The captured BSL78A
@@ -719,6 +733,10 @@ class HelloFairyAPI(NativeControls):
     async def _send_curtain_command(self, command: list[int], *, expect_ack: bool = True) -> None:
         """Send a captured curtain command, gated to the exact BSL78A profile."""
         async with self._command_lock:
+            # Connect first: when disconnected both clients are None, and the
+            # probe check below would otherwise be skipped entirely.
+            if self._client is None:
+                await self._ensure_connected()
             if self._info_client is not self._client:
                 await self._read_device_info_best_effort_locked()
             if not is_bsl78a(self._device_info):
@@ -1070,6 +1088,10 @@ class HelloFairyAPI(NativeControls):
     async def query_flip(self) -> bool | None:
         """Read the current flip state with the captured `AA E0 00 BB` query."""
         async with self._command_lock:
+            # Connect first: when disconnected both clients are None, and the
+            # probe check below would otherwise be skipped entirely.
+            if self._client is None:
+                await self._ensure_connected()
             if self._info_client is not self._client:
                 await self._read_device_info_best_effort_locked()
             await self._query_control_locked(flip_query(), self._flip_event)
@@ -1078,6 +1100,10 @@ class HelloFairyAPI(NativeControls):
     async def query_remote(self) -> bool | None:
         """Read the current remote state with the captured `AA 0F 00 BB` query."""
         async with self._command_lock:
+            # Connect first: when disconnected both clients are None, and the
+            # probe check below would otherwise be skipped entirely.
+            if self._client is None:
+                await self._ensure_connected()
             if self._info_client is not self._client:
                 await self._read_device_info_best_effort_locked()
             await self._query_control_locked(remote_query(), self._remote_event)
@@ -1147,6 +1173,10 @@ class HelloFairyAPI(NativeControls):
             text_activate(),
         )
         async with self._command_lock:
+            # Connect first: when disconnected both clients are None, and the
+            # probe check below would otherwise be skipped entirely.
+            if self._client is None:
+                await self._ensure_connected()
             if self._info_client is not self._client:
                 await self._read_device_info_best_effort_locked()
             if not is_bsl78a(self._device_info):

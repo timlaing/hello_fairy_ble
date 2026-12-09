@@ -77,7 +77,7 @@ async def async_register_studio_panel(hass: HomeAssistant) -> None:
 def async_remove_studio_if_unused(hass: HomeAssistant) -> None:
     """Remove the sidebar entry once the last integration entry is unloaded."""
     if any(
-        getattr(e, "runtime_data", None) is not None
+        getattr(e, "runtime_data", None) is not None and e.data.get("entry_type") != "group"
         for e in hass.config_entries.async_entries(DOMAIN)
     ):
         return
@@ -116,7 +116,8 @@ def websocket_studio_devices(
     curtains = []
     for entry in hass.config_entries.async_entries(DOMAIN):
         runtime = getattr(entry, "runtime_data", None)
-        if runtime is None:
+        # Virtual group entries have no BLE coordinator of their own.
+        if runtime is None or entry.data.get("entry_type") == "group":
             continue
         coordinator = runtime.coordinator
         bt_name = coordinator.device_name
@@ -154,7 +155,11 @@ async def websocket_studio_read_status(
     wanted = msg["address"].strip().upper()
     for entry in hass.config_entries.async_entries(DOMAIN):
         runtime = getattr(entry, "runtime_data", None)
-        if runtime is not None and runtime.coordinator.device_address.upper() == wanted:
+        if (
+            runtime is not None
+            and entry.data.get("entry_type") != "group"
+            and runtime.coordinator.device_address.upper() == wanted
+        ):
             try:
                 await runtime.coordinator.request_status()
             except Exception as err:

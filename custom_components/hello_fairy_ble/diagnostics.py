@@ -19,7 +19,12 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     if runtime is None:
         return result
     coordinator = runtime.coordinator
-    snapshot = coordinator.studio_snapshot
+    # Virtual group entries use a minimal runtime without a BLE coordinator.
+    snapshot = getattr(coordinator, "studio_snapshot", None)
+    if snapshot is None:
+        result["virtual_group"] = entry.data.get("entry_type") == "group"
+        result["members"] = list(entry.data.get("members", []))
+        return result
     info = snapshot.get("device_info") or {}
     reported = snapshot.get("reported") or {}
     result["device_profile"] = {
