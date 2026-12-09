@@ -19,7 +19,12 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     if runtime is None:
         return result
     coordinator = runtime.coordinator
-    snapshot = coordinator.studio_snapshot
+    # Virtual group entries use a minimal runtime without a BLE coordinator.
+    snapshot = getattr(coordinator, "studio_snapshot", None)
+    if snapshot is None:
+        result["virtual_group"] = entry.data.get("entry_type") == "group"
+        result["members"] = list(entry.data.get("members", []))
+        return result
     info = snapshot.get("device_info") or {}
     reported = snapshot.get("reported") or {}
     result["device_profile"] = {
@@ -31,8 +36,25 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     }
     result["diy_supported"] = bool(snapshot.get("diy_supported"))
     result["pixel_readback"] = False
+    controls = getattr(coordinator, "curtain_controls", None)
+    if controls is not None:
+        result["requested_curtain_controls"] = {
+            "flip_requested": bool(controls.get("flip"))
+            if controls.get("flip") is not None
+            else None,
+            "remote_requested": bool(controls.get("remote"))
+            if controls.get("remote") is not None
+            else None,
+            "picture": controls.get("picture"),
+            "native_text_code_units": (controls.get("native_text") or {}).get("code_units"),
+            "native_text_confirmed": False,
+            "group_role": (controls.get("group") or {}).get("role"),
+        }
     upload = snapshot.get("last_upload") or {}
     result["last_upload_kind"] = upload.get("kind")
+    static_upload = getattr(getattr(coordinator, "_api", None), "_last_static_upload", None)
+    if static_upload is not None:
+        result["last_static_upload"] = static_upload
     api = getattr(coordinator, "_api", None)
     client = getattr(api, "_client", None)
     result["transport"] = {
