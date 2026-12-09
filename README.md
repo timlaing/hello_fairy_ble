@@ -19,8 +19,8 @@ Control Hello Fairy string lights and curtains locally over Bluetooth. Use them 
 ## Usage
 
 - **Everyday controls:** Open the light entity to change power, brightness, color, or effect. Choose from 14 named effects, such as **Fireworks** or **Candy Cane**, or use the separate **Preset** number to try other effects your device supports. The **Speed** slider adjusts animation speed from 0 to 100. Use **Refresh status** to request the device's current state after using its remote.
-- **String patterns:** Open **Hello Fairy Studio** in the sidebar as an administrator, select a string, paint its bulbs, and choose **Send to lights**. Choose **Save as new** to make it a named light effect. To enter a pattern without painting, open **Configure → Add a pattern** on the integration entry and enter colors such as `red*5, white*5`. Saved effects can be selected on a dashboard or by name in a `light.turn_on` automation. See the [string pattern guide](STUDIO_GUIDE.md#string-patterns) for motion, editing tools, and action examples.
-- **Curtain designs:** In Studio, select your curtains from left to right. Paint or import a picture, add text, or create a two-picture animation. Save designs to the library to recall them with favorite buttons or play them in a playlist. The [Studio guide](STUDIO_GUIDE.md) covers layouts, clocks, messages, automations, and backups.
+- **String patterns:** Open **Hello Fairy Studio** in the sidebar as an administrator, select a string, paint its bulbs, and choose **Send to lights**. Choose **Save as new** to make it a named light effect. To enter a pattern without painting, open **Configure → Add a pattern** on the integration entry and enter colors such as `red*5, white*5`. Saved effects can be selected on a dashboard or by name in a `light.turn_on` automation. See the [string pattern guide](docs/STUDIO_GUIDE.md#string-patterns) for motion, editing tools, and action examples.
+- **Curtain designs:** In Studio, select your curtains from left to right. Paint or import a picture, add text, or create a two-picture animation. Save designs to the library to recall them with favorite buttons or play them in a playlist. The [Studio guide](docs/STUDIO_GUIDE.md) covers layouts, clocks, messages, automations, and backups.
 
 ## Troubleshooting
 
@@ -66,9 +66,16 @@ The group appears as its own device with a light entity and picture **direction*
 
 The older `hello_fairy_ble.curtain_configure_group` service and per-device options flow remain for compatibility, but the virtual group entry is the preferred method.
 
+## Acknowledgements
+
+This integration was originally created by [@nzrutman](https://github.com/nzrutman) as
+[hello_fairy_ble](https://github.com/nzrutman/hello_fairy_ble), including the Hello Fairy
+protocol reverse-engineering and the Hello Fairy Studio panel. This fork continues that work;
+documentation for the protocols and validation lives in [docs/](docs/).
+
 ## Contributing
 
-[Issues and pull requests](https://github.com/nzrutman/hello_fairy_ble) are welcome. For compatibility reports, include the model, firmware, LED count, Bluetooth adapter or proxy, and what you observed on the lights. See the [string protocol](PROTOCOL_STRING.md), [curtain protocol](PROTOCOL_CURTAIN.md), and [validation notes](VALIDATION.md) for packet details, tests, and hardware reports.
+[Issues and pull requests](https://github.com/nzrutman/hello_fairy_ble) are welcome. For compatibility reports, include the model, firmware, LED count, Bluetooth adapter or proxy, and what you observed on the lights. See the [string protocol](docs/PROTOCOL_STRING.md), [curtain protocol](docs/PROTOCOL_CURTAIN.md), and [validation notes](docs/VALIDATION.md) for packet details, tests, and hardware reports.
 
 ## License
 
