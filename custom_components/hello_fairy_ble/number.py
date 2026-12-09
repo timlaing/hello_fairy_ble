@@ -378,6 +378,26 @@ class HelloFairyTimerNumber(NumberEntity):
         self._value = 0
 
     @property
+    def available(self) -> bool:
+        """Countdown is a researched-profile native control only."""
+        if self._is_group:
+            wanted = {str(m).strip().upper() for m in self._entry.data["members"]}
+            supported = set()
+            for entry in self.hass.config_entries.async_entries(DOMAIN):
+                if entry.data.get("entry_type") == "group":
+                    continue
+                address = str(entry.data.get("address", "")).upper()
+                if address in wanted and getattr(entry, "runtime_data", None):
+                    coordinator = entry.runtime_data.coordinator
+                    if getattr(coordinator, "native_countdown_supported", False):
+                        supported.add(address)
+            return wanted <= supported
+        coordinator = getattr(self._entry, "runtime_data", None)
+        return bool(
+            coordinator and getattr(coordinator.coordinator, "native_countdown_supported", False)
+        )
+
+    @property
     def native_value(self) -> float:
         return float(self._value)
 

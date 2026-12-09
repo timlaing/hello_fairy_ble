@@ -162,9 +162,15 @@ class HelloFairyLight(CoordinatorEntity[HelloFairyCoordinator], LightEntity):
                 )
                 state.update(music_hue=hue, music_saturation=saturation, auto_color=False)
             else:
-                await self.coordinator.set_color_hsv(
-                    hue, saturation, brightness_100 or state["value"]
+                # Keep the device's current brightness when the request only
+                # changes colour; an explicit zero must not fall back.
+                current = data.brightness if data is not None else None
+                target = (
+                    brightness_100
+                    if brightness_100 is not None
+                    else (current if current is not None else state["value"])
                 )
+                await self.coordinator.set_color_hsv(hue, saturation, target)
                 state.update(hue=hue, saturation=saturation)
         elif ATTR_RGB_COLOR in kwargs:
             red, green, blue = kwargs[ATTR_RGB_COLOR]
@@ -237,7 +243,20 @@ class HelloFairyGroupLight(LightEntity):
             return (float(state["music_hue"]), float(state["music_saturation"]))
         return (float(state["hue"]), float(state["saturation"]))
 
+    @property
+    def brightness(self) -> int | None:
+        """Return the current brightness (0-255) for the active mode."""
+        state = ensure_group_state(self.hass, self._entry.entry_id)
+        level = state["music_brightness"] if state["mode"] == "Sound" else state["brightness"]
+        return brightness_scale(level, 0, 100, 0, 255)
+
     async def async_turn_on(self, **kwargs) -> None:
+        request_brightness = (
+            brightness_scale(kwargs[ATTR_BRIGHTNESS], 0, 255, 0, 100)
+            if ATTR_BRIGHTNESS in kwargs
+            else None
+        )
+        await async_stop_playlist(self.hass)
         if ATTR_HS_COLOR in kwargs:
             hue, saturation = (int(v) for v in kwargs[ATTR_HS_COLOR])
             state = ensure_group_state(self.hass, self._entry.entry_id)
@@ -259,6 +278,7 @@ class HelloFairyGroupLight(LightEntity):
                 )
                 state.update(music_hue=hue, music_saturation=saturation, auto_color=False)
             else:
+                value = request_brightness if request_brightness is not None else state["value"]
                 await self.hass.services.async_call(
                     DOMAIN,
                     "curtain_group_mode",
@@ -267,16 +287,67 @@ class HelloFairyGroupLight(LightEntity):
                         "mode": "Color",
                         "hue": hue,
                         "saturation": saturation,
-                        "value": state["value"],
+                        "value": value,
                     },
                     blocking=True,
                 )
-                state.update(hue=hue, saturation=saturation, mode="Color")
+                state.update(hue=hue, saturation=saturation, mode="Color", value=value)
+            self.async_write_ha_state()
+            return
+        if request_brightness is not None:
+            state = ensure_group_state(self.hass, self._entry.entry_id)
+            if state["mode"] == "Sound":
+                await self.hass.services.async_call(
+                    DOMAIN,
+                    "curtain_group_mode",
+                    {
+                        "addresses": self._entry.data["members"],
+                        "mode": "Sound",
+                        "music_mode": state["music_style"],
+                        "music_sensitivity": state["music_sensitivity"],
+                        "brightness": request_brightness,
+                        "hue": state["music_hue"],
+                        "saturation": state["music_saturation"],
+                        "auto_color": state["auto_color"],
+                    },
+                    blocking=True,
+                )
+                state["music_brightness"] = request_brightness
+            elif state["mode"] == "Color":
+                await self.hass.services.async_call(
+                    DOMAIN,
+                    "curtain_group_mode",
+                    {
+                        "addresses": self._entry.data["members"],
+                        "mode": "Color",
+                        "hue": state["hue"],
+                        "saturation": state["saturation"],
+                        "value": request_brightness,
+                    },
+                    blocking=True,
+                )
+                state["value"] = request_brightness
+            else:
+                await self.hass.services.async_call(
+                    DOMAIN,
+                    "curtain_group_picture",
+                    {
+                        "addresses": self._entry.data["members"],
+                        "primary": state["primary"],
+                        "variant": state["variant"],
+                        "speed": state["speed"],
+                        "direction": state["direction"],
+                        "brightness": request_brightness,
+                    },
+                    blocking=True,
+                )
+                state["brightness"] = request_brightness
             self.async_write_ha_state()
             return
         await self._set_power(True)
 
     async def async_turn_off(self, **kwargs) -> None:
+        await async_stop_playlist(self.hass)
         await self._set_power(False)
 
     async def _set_power(self, state: bool) -> None:

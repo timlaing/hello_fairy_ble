@@ -28,6 +28,7 @@ from .const import (
     DEFAULT_IDLE_DISCONNECT_SECONDS,
     DOMAIN,
 )
+from .native_capabilities import is_researched_profile
 from .string_protocol import StringPattern
 
 _LOGGER = logging.getLogger(__name__)
@@ -255,6 +256,11 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         return self._api.curtain_profile_captured
 
     @property
+    def native_countdown_supported(self) -> bool:
+        """True when the device profile accepts native countdown commands."""
+        return is_researched_profile(getattr(self._api, "_device_info", None))
+
+    @property
     def curtain_controls(self) -> dict:
         """Last requested values for write-only controls."""
         return {
@@ -342,6 +348,19 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
             for member in self.config_entry.options.get("group_members", [])
         ]
         address = self.device_address.upper()
+        if not members:
+            # Virtual group entries keep membership (and order) only on the
+            # group entry; fall back to it so a member that was offline during
+            # group setup can still recover its native assignment later.
+            for entry in self.hass.config_entries.async_entries(DOMAIN):
+                if entry.data.get("entry_type") != "group":
+                    continue
+                group_members = [
+                    str(member).strip().upper() for member in entry.data.get("members", [])
+                ]
+                if address in group_members:
+                    members = group_members
+                    break
         if address not in members or not self.curtain_profile_captured:
             return
         now = time.monotonic()

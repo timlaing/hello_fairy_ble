@@ -115,7 +115,9 @@ UNCACHED_CONNECT_TIMEOUT = 25.0  # Uncached GATT discovery over ESPHome proxies 
 REQUIRED_DA_BYTES = 242  # AA DA EE 01 + 79 indexed triplets + checksum
 REQUIRED_ATT_MTU = REQUIRED_DA_BYTES + 3
 # Captured BSL78A static transfer uses 95-byte DA packets, not the legacy 242-byte path.
-REQUIRED_STATIC_DA_BYTES = 95
+# The largest packet in the static sequence is the A6 palette frame
+# (AA A6 B2 + 178 payload bytes + checksum = 182), not the 95-byte DA packet.
+REQUIRED_STATIC_DA_BYTES = 182
 REQUIRED_STATIC_ATT_MTU = REQUIRED_STATIC_DA_BYTES + 3
 STATIC_DA_DELAY = 0.05  # Captured DA writes were 50..100 ms apart.
 MAX_CONCURRENT_CONNECTIONS = 2
@@ -1234,29 +1236,42 @@ class HelloFairyAPI(NativeControls):
                 raise ValueError("Static upload requires the captured BSL78A / 4.5.1 profile")
             await self._acquire_real_mtu_locked()
             self._check_static_capacity_locked()
-            control_sequence = (
-                palette_command(),
-                static_init(),
-                static_begin(),
-                static_prepare(),
-            )
-            for command in control_sequence:
-                # The A6 acknowledgement is five bytes and is not an ACK frame;
-                # it is never waited on. D0 ACKs are 4-byte checksummed frames.
-                expect_ack = command[1] != 0xA6
-                await self._write_packet_locked(
-                    frame_curtain(command, bsl78a=True), expect_ack=expect_ack
+            # Pin the verified connection for the whole transfer: if it drops,
+            # _write_packet_locked must fail instead of silently reconnecting
+            # and continuing on an unverified replacement link.
+            self._diy_transfer_client = self._client
+            try:
+                control_sequence = (
+                    palette_command(),
+                    static_init(),
+                    static_begin(),
+                    static_prepare(),
                 )
-            for packet in data_packets:
-                await self._write_packet_locked(
-                    frame_curtain(packet, bsl78a=True), expect_ack=False
-                )
-                await asyncio.sleep(STATIC_DA_DELAY)
-            for command in (static_commit(), static_apply(), palette_command(), static_final()):
-                expect_ack = command[1] != 0xA6
-                await self._write_packet_locked(
-                    frame_curtain(command, bsl78a=True), expect_ack=expect_ack
-                )
+                for command in control_sequence:
+                    # The A6 acknowledgement is five bytes and is not an ACK
+                    # frame; it is never waited on. D0 ACKs are 4-byte
+                    # checksummed frames.
+                    expect_ack = command[1] != 0xA6
+                    await self._write_packet_locked(
+                        frame_curtain(command, bsl78a=True), expect_ack=expect_ack
+                    )
+                for packet in data_packets:
+                    await self._write_packet_locked(
+                        frame_curtain(packet, bsl78a=True), expect_ack=False
+                    )
+                    await asyncio.sleep(STATIC_DA_DELAY)
+                for command in (
+                    static_commit(),
+                    static_apply(),
+                    palette_command(),
+                    static_final(),
+                ):
+                    expect_ack = command[1] != 0xA6
+                    await self._write_packet_locked(
+                        frame_curtain(command, bsl78a=True), expect_ack=expect_ack
+                    )
+            finally:
+                self._diy_transfer_client = None
         self._last_static_upload = {
             "pixels": len(frame),
             "packets": len(data_packets),

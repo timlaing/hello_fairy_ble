@@ -233,5 +233,8 @@ class HelloFairyCurtainSelect(SelectEntity):
                 state["music_saturation"],
                 state["auto_color"],
             )
-        state["mode"] = option
+        # Only the operating-mode select names a mode; effect and music-style
+        # selections keep the Picture/Sound modes set above.
+        if self._control == "operating_mode":
+            state["mode"] = option
         self.async_write_ha_state()
