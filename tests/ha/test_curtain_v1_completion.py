@@ -192,6 +192,27 @@ async def test_group_reapply_falls_back_to_virtual_group_membership():
     reapply.configure_native_group.assert_awaited_once_with(1, 2, 1)
 
 
+async def test_group_reapply_respects_explicit_release():
+    entry, coordinator = _bare_coordinator()
+    entry.options["group_released"] = True
+    group_entry = SimpleNamespace(
+        data={"entry_type": "group", "members": [SECOND, ADDRESS]},
+    )
+    reapply = object.__new__(HelloFairyCoordinator)
+    reapply.config_entry = entry
+    reapply.device_address = ADDRESS
+    reapply.hass = SimpleNamespace(
+        config_entries=SimpleNamespace(async_entries=lambda domain: [group_entry])
+    )
+    reapply._last_group_reapply = None
+    reapply.configure_native_group = AsyncMock()
+    reapply._api = SimpleNamespace(curtain_profile_captured=True)
+
+    await reapply.async_maybe_reapply_group()
+
+    reapply.configure_native_group.assert_not_awaited()
+
+
 async def test_diagnostics_expose_requested_values_without_addresses(hass):
     entry, coordinator = _entry(hass)
     coordinator.studio_snapshot = {

@@ -348,10 +348,11 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
             for member in self.config_entry.options.get("group_members", [])
         ]
         address = self.device_address.upper()
-        if not members:
+        if not members and not self.config_entry.options.get("group_released"):
             # Virtual group entries keep membership (and order) only on the
             # group entry; fall back to it so a member that was offline during
-            # group setup can still recover its native assignment later.
+            # group setup can still recover its native assignment later. An
+            # explicit release (curtain_release_group) wins over the fallback.
             for entry in self.hass.config_entries.async_entries(DOMAIN):
                 if entry.data.get("entry_type") != "group":
                     continue
@@ -361,7 +362,7 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
                 if address in group_members:
                     members = group_members
                     break
-        if address not in members or not self.curtain_profile_captured:
+        if address not in members:
             return
         now = time.monotonic()
         if (
@@ -370,6 +371,17 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
         ):
             return
         self._last_group_reapply = now
+        if not self.curtain_profile_captured:
+            # The member may have been offline at startup, leaving no cached
+            # profile. Do one bounded identification attempt on this
+            # advertisement; only an exact verified profile gets the write.
+            try:
+                await self.request_status()
+            except (ValueError, ConnectionError, TimeoutError, RuntimeError) as err:
+                _LOGGER.debug("Could not identify %s for group recovery: %s", address, err)
+                return
+            if not self.curtain_profile_captured:
+                return
         try:
             await self.configure_native_group(members.index(address), len(members), 1)
         except (ValueError, ConnectionError, TimeoutError) as err:

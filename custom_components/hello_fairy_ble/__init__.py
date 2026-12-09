@@ -727,7 +727,11 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             if entry is not None:
                 hass.config_entries.async_update_entry(
                     entry,
-                    options={**entry.options, "group_members": addresses},
+                    options={
+                        **entry.options,
+                        "group_members": addresses,
+                        "group_released": False,
+                    },
                 )
 
     @_service_handler
@@ -745,10 +749,16 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 ) from err
             completed.append(address)
             entry = getattr(coordinator, "config_entry", None)
-            if entry is not None and entry.options.get("group_members"):
+            if entry is not None:
+                # Record the explicit release so discovery-driven recovery
+                # does not re-assign this device from its virtual group entry.
                 hass.config_entries.async_update_entry(
                     entry,
-                    options={**entry.options, "group_members": []},
+                    options={
+                        **entry.options,
+                        "group_members": [],
+                        "group_released": True,
+                    },
                 )
 
     hass.services.async_register(

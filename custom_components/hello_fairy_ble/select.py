@@ -215,13 +215,22 @@ class HelloFairyCurtainSelect(SelectEntity):
             state["music_style"] = MUSIC_STYLE_TO_WIRE[option]
             set_mode(self.hass, self._entry.entry_id, "Sound")
         elif option == "Picture":
+            # Prefer the coordinator's last requested picture so a speed or
+            # variant set through the number entities is not replaced by the
+            # group defaults.
+            picture = getattr(self.coordinator, "curtain_controls", {}).get("picture") or {}
+            values = {
+                key: picture.get(key, state[key])
+                for key in ("primary", "variant", "speed", "direction", "brightness")
+            }
             await self.coordinator.set_builtin_picture(
-                state["primary"],
-                state["variant"],
-                state["speed"],
-                state["direction"],
-                state["brightness"],
+                values["primary"],
+                values["variant"],
+                values["speed"],
+                values["direction"],
+                values["brightness"],
             )
+            state.update(values)
         elif option == "Color":
             await self.coordinator.set_color_hsv(state["hue"], state["saturation"], state["value"])
         else:

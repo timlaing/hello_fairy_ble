@@ -248,7 +248,12 @@ class HelloFairyGroupLight(LightEntity):
     def brightness(self) -> int | None:
         """Return the current brightness (0-255) for the active mode."""
         state = ensure_group_state(self.hass, self._entry.entry_id)
-        level = state["music_brightness"] if state["mode"] == "Sound" else state["brightness"]
+        if state["mode"] == "Sound":
+            level = state["music_brightness"]
+        elif state["mode"] == "Color":
+            level = state["value"]
+        else:
+            level = state["brightness"]
         return brightness_scale(level, 0, 100, 0, 255)
 
     async def async_turn_on(self, **kwargs) -> None:
