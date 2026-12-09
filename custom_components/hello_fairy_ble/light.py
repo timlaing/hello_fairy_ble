@@ -165,11 +165,12 @@ class HelloFairyLight(CoordinatorEntity[HelloFairyCoordinator], LightEntity):
                 # Keep the device's current brightness when the request only
                 # changes colour; an explicit zero must not fall back.
                 current = data.brightness if data is not None else None
-                target = (
-                    brightness_100
-                    if brightness_100 is not None
-                    else (current if current is not None else state["value"])
-                )
+                if brightness_100 is not None:
+                    target = brightness_100
+                elif current is not None:
+                    target = current
+                else:
+                    target = state["value"]
                 await self.coordinator.set_color_hsv(hue, saturation, target)
                 state.update(hue=hue, saturation=saturation)
         elif ATTR_RGB_COLOR in kwargs:
