@@ -12,7 +12,7 @@ Control Hello Fairy string lights and curtains locally over Bluetooth. Use them 
 
 ## Installation
 
-1. **Install from Marketplace:** Search for **Hello Fairy** in the Home Assistant Settings → Marketplace (formerly HACS) and select **Download**. If it is not listed, add `https://github.com/nzrutman/hello_fairy_ble` as a custom repository of type **Integration**, then search again. **Or install manually:** Copy the [hello_fairy_ble folder](custom_components/hello_fairy_ble/) into `config/custom_components/`.
+1. **Install from Marketplace:** Search for **Hello Fairy** in the Home Assistant Settings → Marketplace (formerly HACS) and select **Download**. If it is not listed, add `https://github.com/timlaing/hello_fairy_ble` as a custom repository of type **Integration**, then search again. **Or install manually:** Copy the [hello_fairy_ble folder](custom_components/hello_fairy_ble/) into `config/custom_components/`.
 2. **Restart Home Assistant.**
 3. Open **Settings → Devices & services** and configure the discovered light. If it is not shown, choose **Add integration → Hello Fairy Bluetooth Lights** and select your device. Some curtains advertise without a name and only appear in this manual list, as `Hello Fairy-XXXX` (the last four digits of the Bluetooth address).
 
@@ -75,7 +75,7 @@ documentation for the protocols and validation lives in [docs/](docs/).
 
 ## Contributing
 
-[Issues and pull requests](https://github.com/nzrutman/hello_fairy_ble) are welcome. For compatibility reports, include the model, firmware, LED count, Bluetooth adapter or proxy, and what you observed on the lights. See the [string protocol](docs/PROTOCOL_STRING.md), [curtain protocol](docs/PROTOCOL_CURTAIN.md), and [validation notes](docs/VALIDATION.md) for packet details, tests, and hardware reports.
+[Issues and pull requests](https://github.com/timlaing/hello_fairy_ble) are welcome. For compatibility reports, include the model, firmware, LED count, Bluetooth adapter or proxy, and what you observed on the lights. See the [string protocol](docs/PROTOCOL_STRING.md), [curtain protocol](docs/PROTOCOL_CURTAIN.md), and [validation notes](docs/VALIDATION.md) for packet details, tests, and hardware reports.
 
 ## License
 
