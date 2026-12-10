@@ -1,81 +1,125 @@
 # Hello Fairy Bluetooth Lights for Home Assistant
 
-Control Hello Fairy string lights and curtains locally over Bluetooth. Use them like any Home Assistant light: turn them on or off, pick a color, dim them, or choose an animated effect. Patterns, pictures and animations are sent with the integration's Home Assistant actions.
+[![Build Status](https://github.com/timlaing/hello_fairy_ble/actions/workflows/tests.yaml/badge.svg)](https://github.com/timlaing/hello_fairy_ble/actions/workflows/tests.yaml)
+[![GitHub stars](https://img.shields.io/github/stars/timlaing/hello_fairy_ble.svg)](https://github.com/timlaing/hello_fairy_ble/stargazers)
+[![GitHub issues](https://img.shields.io/github/issues/timlaing/hello_fairy_ble.svg)](https://github.com/timlaing/hello_fairy_ble/issues)
+[![GitHub license](https://img.shields.io/github/license/timlaing/hello_fairy_ble.svg)](LICENSE)
 
-![Hello Fairy string lights](string.jpg)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=coverage)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
+[![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
+[![Reliability Rating](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=reliability_rating)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
 
-## Requirements and compatible devices
+[![HACS badge](https://img.shields.io/badge/HACS-Custom-orange.svg?style=for-the-badge)](https://github.com/hacs/integration)
 
-- **Home Assistant 2026.9.3 or newer**, with the [Bluetooth integration](https://www.home-assistant.io/integrations/bluetooth/) and a Bluetooth adapter or active ESPHome Bluetooth proxy within range of the lights.
-- **String lights:** Models that advertise as `Hello Fairy-*` are discovered automatically. Single-row strings that report DIY type 1, such as the 50-LED M4, also support custom patterns. Some lights are sold under other brands, including Minetom; the brand name alone does not establish compatibility.
-- **Curtains:** Picture uploads require a 400-LED, 20×20 curtain that reports DIY type 3. Music response, countdowns, and schedules depend on the model and firmware. A light that does not support picture uploads can still use the standard light controls.
+## Overview
+
+This integration controls Hello Fairy Bluetooth LED string lights and curtains locally
+over Bluetooth Low Energy. Lights appear as normal Home Assistant light entities
+(power, brightness, colour and effects), and the device-specific features are exposed as
+entities and actions.
+
+**Home Assistant 2026.12 or newer** is required, with the
+[Bluetooth integration](https://www.home-assistant.io/integrations/bluetooth/) and a
+Bluetooth adapter or active ESPHome Bluetooth proxy in range of the lights.
 
 ## Installation
 
-1. **Install from Marketplace:** Search for **Hello Fairy** in the Home Assistant Settings → Marketplace (formerly HACS) and select **Download**. If it is not listed, add `https://github.com/timlaing/hello_fairy_ble` as a custom repository of type **Integration**, then search again. **Or install manually:** Copy the [ha_hello_fairy_ble folder](custom_components/ha_hello_fairy_ble/) into `config/custom_components/`.
-2. **Restart Home Assistant.**
-3. Open **Settings → Devices & services** and configure the discovered light. If it is not shown, choose **Add integration → Hello Fairy Bluetooth Lights** and select your device. Some curtains advertise without a name and only appear in this manual list, as `Hello Fairy-XXXX` (the last four digits of the Bluetooth address).
+### HACS (recommended)
+
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=timlaing&repository=hello_fairy_ble&category=integration)
+
+Add `https://github.com/timlaing/hello_fairy_ble` as a custom integration repository in HACS
+and install **Hello Fairy lights (bluetooth)**.
+
+### Manual
+
+Copy the [`ha_hello_fairy_ble` folder](custom_components/ha_hello_fairy_ble/) into
+`config/custom_components/`.
+
+### Setup
+
+1. Restart Home Assistant.
+2. Open **Settings → Devices & services**. Configure the discovered light, or choose
+   **Add integration → Hello Fairy Bluetooth Lights** and select the device.
+   Curtains that advertise without a name appear only in this manual list, as
+   `Hello Fairy-XXXX` (the last four digits of the Bluetooth address).
+
+The integration domain is `ha_hello_fairy_ble`. It is a new integration: setups from the
+original `hello_fairy_ble` component are not migrated.
 
 ## Usage
 
-- **Everyday controls:** Open the light entity to change power, brightness, color, or effect. Choose from 14 named effects, such as **Fireworks** or **Candy Cane**, or use the separate **Preset** number to try other effects your device supports. The **Speed** slider adjusts animation speed from 0 to 100. Use **Refresh status** to request the device's current state after using its remote.
-- **String patterns:** Open **Configure → Add a pattern** on the integration entry and enter colors such as `red*5, white*5`, plus fill, motion, speed and brightness. Saved patterns appear in the light's effect list, so they can be selected on a dashboard or by name in a `light.turn_on` automation. Use the `ha_hello_fairy_ble.set_string_pattern` action to send a pattern without saving it; see [docs/PROTOCOL_STRING.md](docs/PROTOCOL_STRING.md) for the pattern format.
-- **Curtain designs:** Send pictures with the `ha_hello_fairy_ble.set_frame` or `ha_hello_fairy_ble.static_image` actions, split a canvas across curtains with `set_virtual_frame` / `static_group_image`, and animate with `set_two_picture_animation` / `set_diy_playback`. Native text uses `native_text`; the curtain controls (`curtain_set_builtin_picture`, `curtain_set_music`, `curtain_sync_clock`) are documented in [docs/PROTOCOL_CURTAIN.md](docs/PROTOCOL_CURTAIN.md).
+- **Everyday controls:** Open the light entity to change power, brightness, colour or
+  effect. Fourteen named effects are available (for example **Fireworks** or **Candy Cane**),
+  the **Preset** number reaches the other effects your device supports, and **Speed**
+  adjusts animation speed. **Refresh status** requests the device's current state after
+  using its remote.
+- **String patterns:** Open **Configure → Add a pattern** on the entry and enter colours
+  such as `red*5, white*5`, with fill, motion, speed and brightness. Saved patterns appear
+  in the light's effect list. The `ha_hello_fairy_ble.set_string_pattern` action sends one
+  without saving it.
+- **Curtain designs:** Use the `ha_hello_fairy_ble.*` actions to send pictures, animations,
+  native text and static images, configure native groups and synchronise the clock.
+
+See [Documentation](#documentation) for the details of each feature.
+
+## Supported devices
+
+- **String lights:** devices advertising as `Hello Fairy-*`. Single-row strings that report
+  DIY type 1 (for example the 50-LED M4) also support custom patterns. Some lights are sold
+  under other brands, including Minetom; the brand alone does not establish compatibility.
+- **Curtains:** picture uploads require a 400-LED, 20×20 curtain reporting DIY type 3.
+  Captured BSL78A controls additionally cover power, colour, picture, music, flip, remote,
+  native text and static images.
+- Music response, countdowns and schedules depend on the model and firmware. A light that
+  does not support picture uploads still uses the standard light controls.
 
 ## Troubleshooting
 
-- **Light not found:** Power on the lights, close the phone app to release its connection, and check that the adapter or proxy is in range. Try **Add integration** for an unnamed curtain. If a proxy holds the connection after a Home Assistant restart, reload it under **Settings → Devices & services → ESPHome** or power-cycle the lights.
-- **Strip flickers or the phone app cannot connect:** Under the device's **Configure → Bluetooth connection**, set **Idle Bluetooth disconnect delay** to 3–10 seconds. The default (`0`) keeps the connection open. A short delay also helps prevent a proxy from holding the connection across restarts.
-- **Need more detail?** Enable debug logging from the integration menu in **Settings → Devices & services**, reproduce the problem, then disable logging to download the log.
+- **Light not found:** power on the lights, close the phone app to release its connection
+  and check that the adapter or proxy is in range. For an unnamed curtain use
+  **Add integration**. If a proxy holds the connection after a restart, reload it under
+  **Settings → Devices & services → ESPHome** or power-cycle the lights.
+- **Strip flickers or the phone app cannot connect:** open the device's
+  **Configure → Bluetooth connection** and set **Idle Bluetooth disconnect delay** to
+  3–10 seconds. The default (`0`) keeps the connection open.
+- **Upload blocked or a device not identified:** check that the integration loaded and
+  bring the light into range. Failed uploads are not retried automatically; check what the
+  lights show before sending again.
 
-## Captured BSL78A curtain controls
+## Debug logging
 
-The fork adds profile-scoped support for the captured `BSL78A` / firmware `4.5.1` two-curtain controller (400 LEDs, 20x20 per curtain). The exact device identity, command framing and vectors were revalidated from original vendor-app captures; the derived vectors are covered by the codec tests.
+Enable debug logging from the integration menu in **Settings → Devices & services**,
+reproduce the problem, then disable logging to download the log.
 
-- Power, brightness, HSV and preset controls reuse the existing light entity but use the captured outgoing frame terminators for this profile. Legacy string-light and `25025` curtain framing is unchanged.
-- Two switches expose image flip and the physical remote. Their state is read with the captured `E0/00` and `0F/00` queries; write echoes are also parsed, so `device_confirmed: true` reflects a device reply, not a guess.
-- Actions `ha_hello_fairy_ble.curtain_set_builtin_picture`, `ha_hello_fairy_ble.curtain_set_music`, `ha_hello_fairy_ble.curtain_sync_clock`, `ha_hello_fairy_ble.curtain_configure_group` and `ha_hello_fairy_ble.curtain_release_group` send the captured command bytes. Numeric picture fields (including speed at D8 offset 2) and clock offsets are not claimed to have verified visual meaning; physical acceptance is still required.
-- Native text and custom static-image uploads remain out of scope for this increment; no placeholder entities or actions are added.
+## Diagnostics
 
-Original packet captures stay private and are not part of this repository. No capture or vendor code is required to run the integration.
+The integration and every device offer **Download diagnostics**, which produces an
+allowlisted JSON file without addresses, names or artwork for bug reports.
 
-## Native curtain text (V2)
+## Documentation
 
-The `ha_hello_fairy_ble.native_text` action uploads short text through the controller's own DD/D3 text path. The captured sequence (DD setup, D3 configuration with acknowledgement, DD text, DD activation) is reproduced exactly.
+| Document                                     | Content                                                          |
+| -------------------------------------------- | ---------------------------------------------------------------- |
+| [Curtain controls](docs/CURTAIN_CONTROLS.md) | Captured controls, native text, static images and virtual groups |
+| [String protocol](docs/PROTOCOL_STRING.md)   | String-light commands and pattern format                         |
+| [Curtain protocol](docs/PROTOCOL_CURTAIN.md) | Curtain framing, commands and fields                             |
+| [Native evidence](docs/NATIVE_EVIDENCE.md)   | What the app protocol does and does not prove                    |
+| [Validation](docs/VALIDATION.md)             | Automated checks and hardware reports                            |
 
-- Text is limited to 1–15 ASCII printable characters because those are the glyphs and lengths present in the capture. Unsupported input is rejected before any write.
-- `colour` must be one of the three captured D3 configurations: `[150,120,90]`, `[30,60,90]` or `[30,0,150]`.
-- Only per-curtain native text is implemented. Native spanning text across grouped curtains has no captured evidence and is not claimed.
-- Successful action completion means all four writes and the D3 acknowledgement completed; visible glyph output still requires V2 physical acceptance.
+## Contributing
 
-## Static curtain images (V3)
-
-`ha_hello_fairy_ble.static_image` uploads one static 20x20 image using the captured A6/D0/DA sequence: 13 packets of 30 pixel records plus one final packet of 10, addressing all 400 pixels exactly once. `ha_hello_fairy_ble.static_group_image` splits a 40x20 canvas into two ordered 20x20 tiles and uploads them sequentially.
-
-- Provide 400 (or 800 for the group) protocol colour bytes, or RGB triples that are converted to the controller's one-byte hue/white/off format.
-- Optional rotation/flip corrections are applied once before column-major wire addressing.
-- A 95-byte DA packet capacity check runs on the active HA proxy connection before any write; there is no small-packet fallback and no automatic replay of an uncertain transfer.
-- Images are static only. No animation upload, frame sequencing, playlist, editor or URL fetching is added.
-
-## Virtual curtain groups
-
-Create a group with **Settings → Devices & services → Add Integration → Hello Fairy Bluetooth Lights → Add a curtain group (virtual device)**. Select the already-added curtains, then set their left-to-right order in the next step. **Reconfigure** the group entry later to change membership or ordering.
-
-The group appears as its own device with a light entity and picture **direction**, **speed** and **brightness** number entities. Each change retransmits the complete captured D8 picture configuration to all members and reports partial failures rather than whole-group success. The native group command (`20`) is reapplied after setup/reload once the profile is verified.
-
-The older `ha_hello_fairy_ble.curtain_configure_group` service and per-device options flow remain for compatibility, but the virtual group entry is the preferred method.
+[Issues and pull requests](https://github.com/timlaing/hello_fairy_ble) are welcome. For
+compatibility reports include the model, firmware, LED count, Bluetooth adapter or proxy
+and what you observed on the lights.
 
 ## Acknowledgements
 
 This integration was originally created by [@nzrutman](https://github.com/nzrutman) as
 [hello_fairy_ble](https://github.com/nzrutman/hello_fairy_ble), including the Hello Fairy
-protocol reverse-engineering. This fork continues that work;
-documentation for the protocols and validation lives in [docs/](docs/).
-
-## Contributing
-
-[Issues and pull requests](https://github.com/timlaing/hello_fairy_ble) are welcome. For compatibility reports, include the model, firmware, LED count, Bluetooth adapter or proxy, and what you observed on the lights. See the [string protocol](docs/PROTOCOL_STRING.md), [curtain protocol](docs/PROTOCOL_CURTAIN.md), and [validation notes](docs/VALIDATION.md) for packet details, tests, and hardware reports.
+protocol reverse-engineering. This fork continues that work.
 
 ## License
 
-This project is provided as-is for personal use. Please respect the original device manufacturer's terms of service.
+MIT - see [LICENSE](LICENSE).
