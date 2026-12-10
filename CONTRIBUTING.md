@@ -13,7 +13,9 @@ reverse-engineering comes from that project, and this fork continues it.
 - Use the [issue templates](.github/ISSUE_TEMPLATE) rather than a blank issue.
 - Include the integration version, Home Assistant version, device model and firmware.
 - Attach **Download diagnostics** output from the device page whenever you can. The file
-  is allowlisted (no addresses, names or artwork), but review it before posting.
+  is allowlisted (no device addresses, names or artwork), with one exception: virtual
+  group entries list their members' Bluetooth addresses. Review the file and redact the
+  group member addresses before posting.
 - For behaviour problems, enable debug logging and include the relevant lines:
   ```yaml
   logger:
@@ -36,12 +38,15 @@ The integration targets **Python 3.14** and **Home Assistant 2026.12 or newer**.
    ```
 3. Install the development dependencies:
    ```sh
-   pip install -r requirements-dev.txt
+   pip install pytest-homeassistant-custom-component ruff pytest pytest-timeout prek
    ```
-   This installs the tools used by CI: `prek` (the pre-commit runner), `ruff`, `pytest`,
-   `pytest-homeassistant-custom-component` and `pytest-timeout`. The Home Assistant and
+   `requirements-dev.txt` pins the same tools once it is present. The Home Assistant and
    test-plugin versions come pinned from `pytest-homeassistant-custom-component`.
-4. Copy (or symlink) `custom_components/ha_hello_fairy_ble` into your Home Assistant
+4. Install the optional Home Assistant test dependencies used by CI:
+   ```sh
+   python tests/install_dependencies.py
+   ```
+5. Copy (or symlink) `custom_components/ha_hello_fairy_ble` into your Home Assistant
    `config/custom_components/` directory and restart Home Assistant to test on real hardware.
 
 ## Running checks
@@ -57,7 +62,7 @@ Run these before opening a pull request:
 .venv/bin/python -m pytest tests/ha -q
 ```
 
-Or run everything through prek:
+Or run all configured hooks through prek (once the hook configuration is present):
 
 ```sh
 .venv/bin/prek run --all-files
@@ -84,7 +89,7 @@ Keep hardware-independent logic in small modules (for example `curtain_protocol.
 1. Fork the repository and create a branch from `main`
    (`git checkout -b feature/my-change`).
 2. Make one focused change per pull request. Do not reformat unrelated files.
-3. Run `prek run --all-files` and `pytest tests/ha -q`.
+3. Run the checks above (`ruff check`, `ruff format --check` and `pytest tests/ha -q`).
 4. Open the pull request and fill in the template, including what you verified and on
    which hardware.
 5. Keep the branch editable by maintainers ("Allow edits from maintainers").
