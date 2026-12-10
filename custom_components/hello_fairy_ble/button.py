@@ -52,7 +52,7 @@ class HelloFairyRefreshStatusButton(CoordinatorEntity[HelloFairyCoordinator], Bu
             raise HomeAssistantError(str(err)) from err
 
 
-async def async_setup_entry(
+async def async_setup_entry(  # NOSONAR - HA platform contract requires async
     _hass: HomeAssistant,
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
