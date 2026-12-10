@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -135,8 +135,7 @@ async def test_native_text_action_uses_the_configured_coordinator(hass):
     entry.add_to_hass(hass)
     coordinator = SimpleNamespace(device_address=ADDRESS, set_native_text=AsyncMock())
     entry.runtime_data = RuntimeData(coordinator, Mock())
-    with patch("custom_components.hello_fairy_ble.async_setup_studio", new_callable=AsyncMock):
-        assert await async_setup(hass, {})
+    assert await async_setup(hass, {})
 
     await hass.services.async_call(
         DOMAIN,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from homeassistant.exceptions import ServiceValidationError
@@ -46,8 +46,7 @@ def _entry(hass):
 
 async def test_curtain_actions_use_the_configured_coordinator(hass):
     coordinator = _entry(hass)
-    with patch("custom_components.hello_fairy_ble.async_setup_studio", new_callable=AsyncMock):
-        assert await async_setup(hass, {})
+    assert await async_setup(hass, {})
 
     await hass.services.async_call(
         DOMAIN,
@@ -101,8 +100,7 @@ async def test_curtain_actions_use_the_configured_coordinator(hass):
 
 async def test_group_action_rejects_duplicate_members_before_sending(hass):
     coordinator = _entry(hass)
-    with patch("custom_components.hello_fairy_ble.async_setup_studio", new_callable=AsyncMock):
-        assert await async_setup(hass, {})
+    assert await async_setup(hass, {})
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(
             DOMAIN, "curtain_configure_group", {"addresses": [ADDRESS, ADDRESS]}, blocking=True

@@ -132,10 +132,7 @@ async def test_refresh_status_button_lifecycle_and_errors(hass, hass_storage):
     entry.runtime_data = integration.RuntimeData(coordinator, Mock())
 
     added = []
-    with patch(
-        "custom_components.hello_fairy_ble.button.Store.async_load", AsyncMock(return_value=None)
-    ):
-        await button_async_setup_entry(hass, entry, added.extend)
+    await button_async_setup_entry(hass, entry, added.extend)
 
     assert len(added) == 1
     button = added[0]
@@ -160,47 +157,31 @@ async def test_refresh_status_button_lifecycle_and_errors(hass, hass_storage):
         await button.async_press()
 
 
-async def test_refresh_status_service_preserves_playlist_and_maps_errors(hass, hass_storage):
-    from custom_components.hello_fairy_ble.library import async_setup_library
+async def test_refresh_status_service_maps_errors(hass, hass_storage):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=ADDRESS,
+        data={"address": ADDRESS, "name": "Test Light"},
+    )
+    entry.add_to_hass(hass)
+    coordinator = _make_light_coordinator(hass)
+    entry.runtime_data = integration.RuntimeData(coordinator, Mock())
 
-    from .test_library import curtain, saved
+    assert await integration.async_setup(hass, {})
 
-    with patch.object(integration, "async_setup_studio", AsyncMock()):
-        assert await integration.async_setup(hass, {})
-    library = await async_setup_library(hass)
-    target = curtain(hass)
-    target.request_status = AsyncMock(return_value={"power": True})
-    await saved(library)
+    await hass.services.async_call(DOMAIN, "refresh_status", {"address": ADDRESS}, blocking=True)
+    coordinator.request_status.assert_awaited_once()
 
-    entered = asyncio.Event()
-    original_hold = library._hold
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, "refresh_status", {"address": "AA:BB:CC:DD:EE:99"}, blocking=True
+        )
 
-    async def hold(seconds):
-        entered.set()
-        await original_hold(86400)
-
-    with patch.object(library, "_hold", hold):
-        await library.command("start", {"addresses": [ADDRESS]})
-        await asyncio.wait_for(entered.wait(), 1)
-        try:
-            await hass.services.async_call(
-                DOMAIN, "refresh_status", {"address": ADDRESS}, blocking=True
-            )
-            target.request_status.assert_awaited_once()
-            assert library.active
-
-            with pytest.raises(ServiceValidationError):
-                await hass.services.async_call(
-                    DOMAIN, "refresh_status", {"address": "AA:BB:CC:DD:EE:99"}, blocking=True
-                )
-
-            target.request_status.side_effect = TimeoutError("status timeout")
-            with pytest.raises(HomeAssistantError, match="status timeout"):
-                await hass.services.async_call(
-                    DOMAIN, "refresh_status", {"address": ADDRESS}, blocking=True
-                )
-        finally:
-            await library.stop()
+    coordinator.request_status.side_effect = TimeoutError("status timeout")
+    with pytest.raises(HomeAssistantError, match="status timeout"):
+        await hass.services.async_call(
+            DOMAIN, "refresh_status", {"address": ADDRESS}, blocking=True
+        )
 
 
 async def test_coordinators_share_hass_connection_pool_and_unregister_on_shutdown(hass):
@@ -317,23 +298,17 @@ async def test_speed_number_entity_lifecycle_zero_value_and_validation(hass):
     assert speed_entity.available is False
     coordinator.data = saved_data
 
-    with patch(
-        "custom_components.hello_fairy_ble.number.async_stop_playlist", AsyncMock()
-    ) as stop_mock:
-        await speed_entity.async_set_native_value(0)
-        stop_mock.assert_awaited_once()
-        coordinator.set_speed.assert_awaited_once_with(0)
-        coordinator.async_request_refresh.assert_awaited_once()
+    await speed_entity.async_set_native_value(0)
+    coordinator.set_speed.assert_awaited_once_with(0)
+    coordinator.async_request_refresh.assert_awaited_once()
 
-        stop_mock.reset_mock()
-        coordinator.set_speed.reset_mock()
-        coordinator.async_request_refresh.reset_mock()
+    coordinator.set_speed.reset_mock()
+    coordinator.async_request_refresh.reset_mock()
 
-        await speed_entity.async_set_native_value(-1)
-        await speed_entity.async_set_native_value(101)
-        stop_mock.assert_not_awaited()
-        coordinator.set_speed.assert_not_awaited()
-        coordinator.async_request_refresh.assert_not_awaited()
+    await speed_entity.async_set_native_value(-1)
+    await speed_entity.async_set_native_value(101)
+    coordinator.set_speed.assert_not_awaited()
+    coordinator.async_request_refresh.assert_not_awaited()
 
 
 async def test_coordinator_set_speed_and_native_sync_push_data(hass):
@@ -507,19 +482,13 @@ async def test_preset_number_max_130_and_restore_entity(hass):
         await preset_entity.async_added_to_hass()
     assert preset_entity.native_value == 111.0
 
-    with patch(
-        "custom_components.hello_fairy_ble.number.async_stop_playlist", AsyncMock()
-    ) as stop_mock:
-        await preset_entity.async_set_native_value(111)
-        stop_mock.assert_awaited_once()
-        coordinator.set_preset.assert_awaited_once_with(111)
-        assert preset_entity._restored_preset is None
+    await preset_entity.async_set_native_value(111)
+    coordinator.set_preset.assert_awaited_once_with(111)
+    assert preset_entity._restored_preset is None
 
-        stop_mock.reset_mock()
-        coordinator.set_preset.reset_mock()
-        await preset_entity.async_set_native_value(131)
-        stop_mock.assert_not_awaited()
-        coordinator.set_preset.assert_not_awaited()
+    coordinator.set_preset.reset_mock()
+    await preset_entity.async_set_native_value(131)
+    coordinator.set_preset.assert_not_awaited()
 
     coordinator.data.mode = 1
     coordinator.data.current_preset = None

@@ -123,7 +123,7 @@ class NativeControls:
                     "pause": "App pause is used by other preset editors; support for this curtain is unproven.",
                     "scene_loop": "Captured curtain does not advertise the required loop capability.",
                     "extra_storage": "No verified storage-slot contract for this model.",
-                    "native_text": "Text commands exist, but exact-model framing and support remain unconfirmed. Studio text remains available.",
+                    "native_text": "Text commands exist, but exact-model framing and support remain unconfirmed. The software-rendered text path remains available.",
                 },
             }
         )

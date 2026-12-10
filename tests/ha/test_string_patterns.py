@@ -426,10 +426,7 @@ async def test_set_string_pattern_action_and_save_as(hass):
             return dict(entry.options.get(CONF_PATTERNS, {}))
 
     coordinator = FakeCoordinator()
-    with (
-        patch.object(integration, "async_setup_studio", AsyncMock()),
-        patch.object(integration, "_coordinator_for_address", return_value=coordinator),
-    ):
+    with patch.object(integration, "_coordinator_for_address", return_value=coordinator):
         assert await integration.async_setup(hass, {})
         await hass.services.async_call(
             DOMAIN,

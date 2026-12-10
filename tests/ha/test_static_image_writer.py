@@ -185,8 +185,7 @@ async def test_static_group_service_splits_canvas_and_reports_partial_failure(ha
     )
     entry2.add_to_hass(hass)
     entry2.runtime_data = RuntimeData(second, Mock())
-    with patch("custom_components.hello_fairy_ble.async_setup_studio", new_callable=AsyncMock):
-        assert await async_setup(hass, {})
+    assert await async_setup(hass, {})
 
     canvas = [i % 181 for i in range(800)]
     await hass.services.async_call(

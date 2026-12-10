@@ -8,14 +8,16 @@ from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.loader import async_get_integration
 
-from .studio import VERSION
+from .const import DOMAIN
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict:
     """Report only existing capability/status metadata; never connect to a curtain."""
     runtime = getattr(entry, "runtime_data", None)
-    result = {"integration_version": VERSION, "loaded": runtime is not None}
+    integration = await async_get_integration(hass, DOMAIN)
+    result = {"integration_version": integration.version, "loaded": runtime is not None}
     if runtime is None:
         return result
     coordinator = runtime.coordinator

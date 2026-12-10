@@ -16,7 +16,6 @@ from . import RuntimeData
 from .const import DOMAIN, MAX_PRESET, MODE_PRESET
 from .coordinator import HelloFairyCoordinator
 from .group_state import ensure_group_state, group_parent, set_mode
-from .library import async_stop_playlist
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -148,7 +147,6 @@ class HelloFairyPresetNumber(CoordinatorEntity[HelloFairyCoordinator], RestoreEn
             return
 
         try:
-            await async_stop_playlist(self.hass)
             await self.coordinator.set_preset(preset_num)
             self._restored_preset = None
         except Exception as err:
@@ -214,8 +212,6 @@ class HelloFairyCurtainNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEn
         number = int(value)
         if not self._attr_native_min_value <= number <= self._attr_native_max_value:
             raise ValueError(f"{self._control} out of range")
-        if self.hass:
-            await async_stop_playlist(self.hass)
         await getattr(self.coordinator, f"set_{self._control}")(number)
 
     @callback
@@ -525,7 +521,6 @@ class HelloFairySpeedNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEnti
             return
 
         try:
-            await async_stop_playlist(self.hass)
             await self.coordinator.set_speed(speed_num)
             await self.coordinator.async_request_refresh()
         except Exception as err:

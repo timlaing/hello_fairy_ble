@@ -1,4 +1,4 @@
-"""Hello Fairy BLE integration with built-in Hello Fairy Studio v2.2.0.
+"""Hello Fairy BLE integration for Home Assistant.
 
 Generated with aurora@aurora-smart-home (ha-integration-dev skill)
 https://github.com/tonylofgren/aurora-smart-home
@@ -49,7 +49,6 @@ from .string_protocol import (
     MOTIONS,
     StringPattern,
 )
-from .studio import async_register_studio_panel, async_remove_studio_if_unused, async_setup_studio
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -261,7 +260,7 @@ SET_STRING_PATTERN_SCHEMA = vol.Schema(
         vol.Optional("motion"): vol.In(list(MOTIONS)),
         vol.Optional("speed"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
         vol.Optional("brightness"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
-        # Stripped like Configure and the Studio, so " Xmas " can't dodge the built-in check.
+        # Stripped like Configure, so " Xmas " cannot dodge the built-in check.
         vol.Optional("save_as"): vol.All(
             cv.string,
             str.strip,
@@ -381,25 +380,17 @@ def _service_handler(handler):
     return wrapped
 
 
-async def _stop_playlist(hass: HomeAssistant) -> None:
-    """Prevent background playback from overwriting a deliberate Studio action."""
-    if hass.services.has_service(DOMAIN, "stop_playlist"):
-        await hass.services.async_call(DOMAIN, "stop_playlist", {}, blocking=True)
-
-
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Set up domain-level DIY services."""
 
     @_service_handler
     async def handle_enter_draw_mode(call: ServiceCall) -> None:
         coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        await _stop_playlist(hass)
         await coordinator.enter_draw_mode()
 
     @_service_handler
     async def handle_clear_matrix(call: ServiceCall) -> None:
         coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        await _stop_playlist(hass)
         await coordinator.clear_pixels()
 
     @_service_handler
@@ -416,14 +407,12 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         else:
             color = validate_color_byte(call.data[ATTR_COLOR_BYTE])
 
-        await _stop_playlist(hass)
         await coordinator.set_pixel(call.data[ATTR_X], call.data[ATTR_Y], color)
 
     @_service_handler
     async def handle_set_frame(call: ServiceCall) -> None:
         coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
         pixels = _normalize_frame(call.data[ATTR_PIXELS], PIXEL_COUNT)
-        await _stop_playlist(hass)
         await coordinator.set_frame(pixels)
 
     @_service_handler
@@ -435,7 +424,6 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             raise ValueError("exactly two pictures are required")
         frames = [_normalize_frame(frame, PIXEL_COUNT) for frame in values]
         coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        await _stop_playlist(hass)
         await coordinator.set_two_picture_animation(frames)
 
     @_service_handler
@@ -443,7 +431,6 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         data = call.data
         build_playback_commands(data["kind"], data["movement"], data["speed"], data["brightness"])
         coordinator = _coordinator_for_address(hass, data[ATTR_ADDRESS])
-        await _stop_playlist(hass)
         await coordinator.set_diy_playback(
             data["kind"], data["movement"], data["speed"], data["brightness"]
         )
@@ -459,7 +446,6 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         pixels = _normalize_frame(call.data[ATTR_PIXELS], virtual_pixel_count)
         frames = split_virtual_frame(pixels, len(coordinators))
 
-        await _stop_playlist(hass)
         for coordinator, frame in zip(coordinators, frames, strict=True):
             await coordinator.set_frame(frame)
 
@@ -481,7 +467,6 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             0, 0, 255
         )  # bottom-left blue
         pixels[-1] = 0xFF  # bottom-right white
-        await _stop_playlist(hass)
         await coordinator.set_frame(pixels)
 
     @_service_handler
@@ -518,7 +503,6 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         base.update(overrides)
         pattern = StringPattern.from_dict(base)
         pattern.validate()
-        await _stop_playlist(hass)
         await coordinator.set_string_pattern(pattern, name=name)
         if "save_as" in call.data:
             entry = coordinator.config_entry
@@ -843,7 +827,6 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         DOMAIN, "set_diy_playback", handle_diy_playback, schema=PLAYBACK_SCHEMA
     )
 
-    await async_setup_studio(hass)
     return True
 
 
@@ -904,12 +887,6 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
         if not is_group:
             await coordinator.async_shutdown()
         raise
-    try:
-        await async_register_studio_panel(hass)
-    except Exception:
-        _LOGGER.exception(
-            "Curtain Studio could not register; standard light controls remain available"
-        )
     _LOGGER.info(
         "Hello Fairy integration 2.2.0 loaded; experimental two-picture playback; connection retries and static protocol preserved"
     )
@@ -933,12 +910,10 @@ async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> 
     """Unload entities, release BLE connection, and remove the last panel."""
     if not await hass.config_entries.async_unload_platforms(config_entry, PLATFORMS):
         return False
-    await _stop_playlist(hass)
     runtime = config_entry.runtime_data
     runtime.cancel_update_listener()
     try:
         await runtime.coordinator.async_shutdown()
     finally:
         config_entry.runtime_data = None
-        async_remove_studio_if_unused(hass)
     return True

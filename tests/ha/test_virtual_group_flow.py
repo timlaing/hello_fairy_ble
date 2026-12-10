@@ -94,10 +94,9 @@ async def test_reconfigure_changes_order(hass):
 
 async def test_group_power_and_picture_actions_fan_out(hass):
     entries = _add_curtains(hass)
-    with patch("custom_components.hello_fairy_ble.async_setup_studio", new_callable=AsyncMock):
-        from custom_components.hello_fairy_ble import async_setup
+    from custom_components.hello_fairy_ble import async_setup
 
-        assert await async_setup(hass, {})
+    assert await async_setup(hass, {})
     for entry in entries:
         entry.runtime_data = RuntimeData(
             SimpleNamespace(

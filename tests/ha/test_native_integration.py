@@ -12,7 +12,6 @@ import pytest
 import voluptuous as vol
 from bleak import BleakError
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.hello_fairy_ble import RuntimeData
@@ -56,72 +55,21 @@ async def test_native_registration_never_discovers_or_sends(hass):
     coordinator.set_native.assert_not_awaited()
 
 
-@pytest.mark.parametrize("admin", [True, False])
-async def test_native_websocket_admin_boundary(
-    hass,
-    hass_ws_client,
-    hass_read_only_access_token,
-    admin,
-):
-    assert await async_setup_component(hass, "http", {})
-    coordinator = entry_with_native(hass)
-    await async_setup_native(hass)
-    kwargs = {} if admin else {"access_token": hass_read_only_access_token}
-    ws = await hass_ws_client(hass, **kwargs)
-    await ws.send_json_auto_id(
-        {"type": f"{DOMAIN}/studio/native", "address": ADDRESS, "action": "inspect"}
-    )
-    result = await ws.receive_json()
-    assert result["success"] is admin
-    if admin:
-        coordinator.inspect_native.assert_awaited_once()
-        assert result["result"] == coordinator.studio_snapshot
-    else:
-        assert result["error"]["code"] == "unauthorized"
-        coordinator.inspect_native.assert_not_awaited()
-
-
-async def test_native_websocket_ble_failure_is_structured_and_not_retried(hass, hass_ws_client):
-    assert await async_setup_component(hass, "http", {})
-    coordinator = entry_with_native(hass)
-    coordinator.set_native.side_effect = BleakError("Bluetooth GATT Error handle=12 error=133")
-    await async_setup_native(hass)
-    ws = await hass_ws_client(hass)
-    with patch("custom_components.hello_fairy_ble.native_service.async_stop_playlist", AsyncMock()):
-        await ws.send_json_auto_id(
-            {
-                "type": f"{DOMAIN}/studio/native",
-                "address": ADDRESS,
-                "action": "music",
-                "payload": MUSIC,
-            }
-        )
-        result = await ws.receive_json()
-    assert result["success"] is False
-    assert result["error"] == {
-        "code": "native_failed",
-        "message": "Bluetooth GATT Error handle=12 error=133",
-    }
-    coordinator.set_native.assert_awaited_once()
-    coordinator.inspect_native.assert_not_awaited()
-
-
 async def test_native_service_ble_failure_becomes_ha_error_without_retry(hass):
     coordinator = entry_with_native(hass)
     coordinator.set_native.side_effect = BleakError("Bluetooth GATT Error handle=12 error=133")
     await async_setup_native(hass)
-    with patch("custom_components.hello_fairy_ble.native_service.async_stop_playlist", AsyncMock()):
-        with pytest.raises(HomeAssistantError, match="Bluetooth GATT Error handle=12 error=133"):
-            await hass.services.async_call(
-                DOMAIN,
-                "native_control",
-                {
-                    "address": ADDRESS,
-                    "action": "music",
-                    "payload": MUSIC,
-                },
-                blocking=True,
-            )
+    with pytest.raises(HomeAssistantError, match="Bluetooth GATT Error handle=12 error=133"):
+        await hass.services.async_call(
+            DOMAIN,
+            "native_control",
+            {
+                "address": ADDRESS,
+                "action": "music",
+                "payload": MUSIC,
+            },
+            blocking=True,
+        )
     coordinator.set_native.assert_awaited_once()
     coordinator.inspect_native.assert_not_awaited()
 
@@ -141,12 +89,8 @@ async def test_native_service_ble_failure_becomes_ha_error_without_retry(hass):
 )
 async def test_native_invalid_service_input_before_stop_or_transport(hass, action, payload):
     coordinator = entry_with_native(hass)
-    with patch(
-        "custom_components.hello_fairy_ble.native_service.async_stop_playlist", AsyncMock()
-    ) as stop:
-        with pytest.raises((ValueError, vol.Invalid)):
-            await perform_native(hass, ADDRESS, action, payload)
-    stop.assert_not_awaited()
+    with pytest.raises((ValueError, vol.Invalid)):
+        await perform_native(hass, ADDRESS, action, payload)
     coordinator.inspect_native.assert_not_awaited()
     coordinator.set_native.assert_not_awaited()
 

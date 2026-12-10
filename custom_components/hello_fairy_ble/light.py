@@ -26,7 +26,6 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN, EFFECT_PRESETS
 from .coordinator import HelloFairyCoordinator
 from .group_state import ensure_group_state, group_parent
-from .library import async_stop_playlist
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -124,7 +123,6 @@ class HelloFairyLight(CoordinatorEntity[HelloFairyCoordinator], LightEntity):
 
     async def async_turn_on(self, **kwargs):
         """Turn device on."""
-        await async_stop_playlist(self.hass)
         data = getattr(self.coordinator, "data", None)
         brightness_100 = (
             brightness_scale(kwargs.get(ATTR_BRIGHTNESS, 255), 0, 255, 0, 100)
@@ -192,7 +190,6 @@ class HelloFairyLight(CoordinatorEntity[HelloFairyCoordinator], LightEntity):
 
     async def async_turn_off(self, **kwargs):
         """Turn device off."""
-        await async_stop_playlist(self.hass)
         await self.coordinator.set_power(False)
         await self.coordinator.async_request_refresh()
 
@@ -262,7 +259,6 @@ class HelloFairyGroupLight(LightEntity):
             if ATTR_BRIGHTNESS in kwargs
             else None
         )
-        await async_stop_playlist(self.hass)
         if ATTR_HS_COLOR in kwargs:
             hue, saturation = (int(v) for v in kwargs[ATTR_HS_COLOR])
             state = ensure_group_state(self.hass, self._entry.entry_id)
@@ -353,7 +349,6 @@ class HelloFairyGroupLight(LightEntity):
         await self._set_power(True)
 
     async def async_turn_off(self, **kwargs) -> None:
-        await async_stop_playlist(self.hass)
         await self._set_power(False)
 
     async def _set_power(self, state: bool) -> None:
