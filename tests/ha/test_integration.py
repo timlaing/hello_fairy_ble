@@ -104,6 +104,7 @@ async def test_failed_unload_keeps_runtime(hass, entry):
 
 async def setup_services(hass):
     assert await integration.async_setup(hass, {})
+    assert hass.services.has_service(DOMAIN, "native_control")
 
 
 @pytest.mark.parametrize("pixels", [[0] * 399, [True] * 400, [181] * 400])

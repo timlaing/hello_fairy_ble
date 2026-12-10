@@ -32,6 +32,7 @@ from .coordinator import HelloFairyCoordinator
 from .curtain_protocol import static_colour
 from .diy_controls import build_playback_commands
 from .group_state import ensure_group_state
+from .native_service import async_setup_native
 from .orientation import transform_frame, validate_orientation
 from .pixel_protocol import (
     MATRIX_HEIGHT,
@@ -827,6 +828,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         DOMAIN, "set_diy_playback", handle_diy_playback, schema=PLAYBACK_SCHEMA
     )
 
+    await async_setup_native(hass)
     return True
 
 
