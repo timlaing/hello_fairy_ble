@@ -84,7 +84,7 @@ In-step two-curtain animation uploads were confirmed by a contributor on two 400
 
 ## Reproducing checks
 
-Use Python 3.14 on Linux. Install `pytest-homeassistant-custom-component==0.13.366` or `==0.13.372`, run `python tests/install_dependencies.py`, then `pytest tests/ha -q`. The helper installs that HA version's Bluetooth/USB/network/frontend dependencies.
+Use Python 3.14 on Linux. Install `pytest-homeassistant-custom-component==0.13.372`, run `python tests/install_dependencies.py`, then `pytest tests/ha -q`. The helper installs that HA version's Bluetooth/USB/network/frontend dependencies.
 
 For Studio, use Node 22+: `npm ci`, `npx playwright install chromium`, then `npm run test:browser`. On Windows with Edge, set `PW_CHANNEL=msedge`. Reports/screenshots go to `test-results/browser`.
 
