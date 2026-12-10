@@ -1,0 +1,5 @@
+prek
+pytest
+pytest-homeassistant-custom-component
+pytest-timeout==2.4.0
+ruff==0.15.14
