@@ -1,0 +1,95 @@
+name: Device support request
+description: Request support for a new Hello Fairy (or compatible) BLE light or curtain
+labels: ["device request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Hello Fairy devices share a small set of BLE services, but the commands, LED layouts and
+        effects differ per model and firmware. To add support we need to know what your device is
+        and what it reports.
+
+  - type: input
+    id: device-name
+    attributes:
+      label: Device name
+      description: The commercial name of the device
+      placeholder: "e.g. Hello Fairy 400-LED curtain"
+    validations:
+      required: true
+
+  - type: input
+    id: manufacturer
+    attributes:
+      label: Manufacturer / brand
+      placeholder: "e.g. Hello Fairy, Minetom"
+    validations:
+      required: false
+
+  - type: input
+    id: model
+    attributes:
+      label: Model and firmware version
+      description: Shown in the app device info, or in the integration's diagnostics / debug log
+      placeholder: "e.g. model 25025, firmware 4.6.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: device-type
+    attributes:
+      label: Device type
+      options:
+        - String light
+        - Curtain
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: led-layout
+    attributes:
+      label: LED count and layout
+      description: Number of LEDs, and for curtains the columns x rows (or the DIY type if the integration reports one)
+      placeholder: "e.g. 400 LEDs, 20x20, DIY type 3"
+    validations:
+      required: false
+
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: What works and what does not
+      description: |
+        Which controls work in Home Assistant (power, brightness, colour, effects, pictures,
+        animations, text, ...) and which ones fail or do the wrong thing?
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: app
+    attributes:
+      label: App used
+      description: Which phone app did you set the device up with?
+      placeholder: "e.g. Hello Fairy"
+    validations:
+      required: false
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: |
+        Add the device first (even if some features are missing), then use **Download diagnostics**
+        on the device page and paste the JSON here.
+      render: json
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Photos, links to the product page, or anything else that helps
+    validations:
+      required: false
