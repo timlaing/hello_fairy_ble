@@ -21,6 +21,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from homeassistant.util import dt as dt_util
 
+from .api import PATCH_VERSION
 from .const import (
     CONF_IDLE_DISCONNECT_SECONDS,
     CONF_PATTERNS,
@@ -890,7 +891,7 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
             await coordinator.async_shutdown()
         raise
     _LOGGER.info(
-        "Hello Fairy integration 2.2.0 loaded; experimental two-picture playback; connection retries and static protocol preserved"
+        f"Hello Fairy integration {PATCH_VERSION} loaded; experimental two-picture playback; connection retries and static protocol preserved"
     )
     return True
 
