@@ -2,6 +2,23 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
+## 2026.12.0
+
+First release of this fork as a standalone integration, maintained by @timlaing and based on the original
+hello_fairy_ble work by @nzrutman.
+
+- Rename the integration to `ha_hello_fairy_ble` (folder, domain and action names) and add brand artwork.
+  Install as a new integration; the previous component is not migrated.
+- Remove the Hello Fairy Studio panel and its frontend. Device features remain available as Home Assistant
+  actions and entities (picture, music, colour, flip/remote, groups, native text, static images, string patterns).
+- Keep captured BSL78A curtain controls, flip/remote readback, virtual curtain groups with timers
+  and mode switching, and the in-group diagnostic sensors.
+- Merge upstream v2.2.0 (String Studio, 25025 / 4.7.2 native profile, preset limit 130 and persistence)
+  before the Studio removal.
+- Align CI with the ha_tuya_ble reference: hassfest, HACS validation, stale issue handling, release drafter
+  and autolabelers.
+- Documentation now lives under `docs/`, with an acknowledgement of the upstream project in the README.
+
 ## 2.2.0
 
 - Bump the integration, Studio header and browser module cache versions to 2.2.0.
