@@ -25,7 +25,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     snapshot = getattr(coordinator, "studio_snapshot", None)
     if snapshot is None:
         result["virtual_group"] = entry.data.get("entry_type") == "group"
-        result["members"] = list(entry.data.get("members", []))
+        # Addresses are deliberately withheld, like every other device address.
+        result["member_count"] = len(entry.data.get("members", []))
         return result
     info = snapshot.get("device_info") or {}
     reported = snapshot.get("reported") or {}

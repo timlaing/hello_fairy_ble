@@ -52,8 +52,9 @@ into two ordered 20x20 tiles and uploads them sequentially.
   converted to the controller's one-byte hue/white/off format.
 - Optional rotation/flip corrections are applied once before column-major wire addressing.
 - A 182-byte packet capacity check (the A6 palette frame is the largest) runs on the
-  active HA proxy connection before any write; there is no small-packet fallback and no
-  automatic replay of an uncertain transfer.
+  active HA proxy connection before each curtain's static-image transfer (an identity
+  query may already have been written on a new connection); there is no small-packet
+  fallback and no automatic replay of an uncertain transfer.
 - Images are static only. No animation upload, frame sequencing, playlist, editor or URL
   fetching is provided.
 
@@ -64,12 +65,18 @@ Bluetooth Lights → Add a curtain group (virtual device)**. Select the already-
 curtains (at least two), then set their left-to-right order in the next step.
 **Reconfigure** the group entry later to change membership or ordering.
 
-The group appears as its own device with a light entity and picture **direction**,
-**speed** and **brightness** number entities, music style/sensitivity, a timer and an
-automatic-colour switch. Each change retransmits the complete captured D8 picture
-configuration to all members and reports partial failures rather than whole-group
-success. The native group command (`20`) is reapplied after setup/reload once the profile
-is verified.
+The group appears as its own device with a light entity, picture **speed** and
+**brightness** number entities, an **Effect** select (which also sets the picture
+direction), music style/sensitivity, a timer and an automatic-colour switch. Picture
+changes retransmit the complete captured D8 picture configuration to all members; music
+style and automatic-colour changes send a music command, and timer changes send a
+countdown command. The timer is unavailable when any member lacks countdown support - the
+researched countdown profiles exclude the BSL78A / 4.5.1 profile described above, so a
+group of those curtains cannot use it. The native group command (`20`) is reapplied after
+setup/reload once the profile is verified.
+
+A picture change can reach the first member before a later member lookup fails: the error
+then names the unconfigured device without listing the member that already changed.
 
 Each member also gets an `in_group` diagnostic binary sensor and its device is linked
 to the group device.
