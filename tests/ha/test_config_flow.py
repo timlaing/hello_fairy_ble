@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.hello_fairy_ble.config_flow import HelloFairyConfigFlow
+from custom_components.ha_hello_fairy_ble.config_flow import HelloFairyConfigFlow
 
 NAMED = SimpleNamespace(
     name="Hello Fairy-1A2B",
@@ -39,7 +39,7 @@ async def _start_user_flow(hass, devices):
     flow.hass = hass
     flow.context = {"source": "user"}
     with patch(
-        "custom_components.hello_fairy_ble.config_flow.async_discovered_service_info",
+        "custom_components.ha_hello_fairy_ble.config_flow.async_discovered_service_info",
         return_value=devices,
     ):
         # The user flow now shows a menu first; the device branch is async_step_device.

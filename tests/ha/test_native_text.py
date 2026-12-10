@@ -6,11 +6,11 @@ https://github.com/tonylofgren/aurora-smart-home
 
 import pytest
 
-from custom_components.hello_fairy_ble.native_text import (
+from custom_components.ha_hello_fairy_ble.native_text import (
     build_text_capability_query,
     decode_text_capability,
 )
-from custom_components.hello_fairy_ble.pixel_protocol import build_packet
+from custom_components.ha_hello_fairy_ble.pixel_protocol import build_packet
 
 
 def test_native_font_query_is_read_only_empty_payload():

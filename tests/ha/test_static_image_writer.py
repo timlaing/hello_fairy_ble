@@ -9,10 +9,10 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.hello_fairy_ble import RuntimeData, async_setup
-from custom_components.hello_fairy_ble.api import HelloFairyAPI
-from custom_components.hello_fairy_ble.const import DOMAIN
-from custom_components.hello_fairy_ble.curtain_protocol import (
+from custom_components.ha_hello_fairy_ble import RuntimeData, async_setup
+from custom_components.ha_hello_fairy_ble.api import HelloFairyAPI
+from custom_components.ha_hello_fairy_ble.const import DOMAIN
+from custom_components.ha_hello_fairy_ble.curtain_protocol import (
     PALETTE_VALUES,
     STATIC_PIXELS,
     decode_static_packet,
@@ -144,7 +144,7 @@ async def test_static_upload_sequence_and_capacity_gate():
     api._write_packet_locked = AsyncMock()
     api._last_static_upload = None
 
-    with patch("custom_components.hello_fairy_ble.api.asyncio.sleep", new_callable=AsyncMock):
+    with patch("custom_components.ha_hello_fairy_ble.api.asyncio.sleep", new_callable=AsyncMock):
         await api.upload_static_frame([0] * STATIC_PIXELS)
 
     calls = api._write_packet_locked.await_args_list

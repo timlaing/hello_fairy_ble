@@ -4,7 +4,7 @@ https://github.com/tonylofgren/aurora-smart-home
 
 import pytest
 
-from custom_components.hello_fairy_ble.orientation import transform_frame, validate_orientation
+from custom_components.ha_hello_fairy_ble.orientation import transform_frame, validate_orientation
 
 
 @pytest.mark.parametrize("rotation,index", [(0, 0), (90, 19), (180, 399), (270, 380)])

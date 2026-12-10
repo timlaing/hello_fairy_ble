@@ -13,10 +13,10 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.hello_fairy_ble import RuntimeData, async_setup
-from custom_components.hello_fairy_ble.api import HelloFairyAPI
-from custom_components.hello_fairy_ble.const import DOMAIN
-from custom_components.hello_fairy_ble.curtain_protocol import (
+from custom_components.ha_hello_fairy_ble import RuntimeData, async_setup
+from custom_components.ha_hello_fairy_ble.api import HelloFairyAPI
+from custom_components.ha_hello_fairy_ble.const import DOMAIN
+from custom_components.ha_hello_fairy_ble.curtain_protocol import (
     CAPTURED_TEXT_COLOURS,
     frame,
     text_activate,

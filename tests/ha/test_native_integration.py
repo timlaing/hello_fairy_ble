@@ -14,11 +14,11 @@ from bleak import BleakError
 from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.hello_fairy_ble import RuntimeData
-from custom_components.hello_fairy_ble.const import DOMAIN
-from custom_components.hello_fairy_ble.native_capabilities import decode_extensions
-from custom_components.hello_fairy_ble.native_service import async_setup_native, perform_native
-from custom_components.hello_fairy_ble.pixel_protocol import build_packet
+from custom_components.ha_hello_fairy_ble import RuntimeData
+from custom_components.ha_hello_fairy_ble.const import DOMAIN
+from custom_components.ha_hello_fairy_ble.native_capabilities import decode_extensions
+from custom_components.ha_hello_fairy_ble.native_service import async_setup_native, perform_native
+from custom_components.ha_hello_fairy_ble.pixel_protocol import build_packet
 
 from .conftest import ADDRESS, CAPABILITIES, INFO_PACKET, STATUS_PACKET
 
@@ -211,7 +211,7 @@ async def test_scene_speed_requires_query_reply_then_reads_back(api, client):
     client.write_gatt_char.side_effect = write
     original = asyncio.wait_for
     with patch(
-        "custom_components.hello_fairy_ble.native.asyncio.wait_for",
+        "custom_components.ha_hello_fairy_ble.native.asyncio.wait_for",
         lambda coro, timeout: original(coro, timeout=0.001),
     ):
         snapshot = await api.inspect_native()
@@ -274,7 +274,7 @@ async def test_scene_query_timeout_does_not_write_or_claim_support(api, client):
     await api._handle_notification(None, bytearray(INFO_PACKET))
     original = asyncio.wait_for
     with patch(
-        "custom_components.hello_fairy_ble.native.asyncio.wait_for",
+        "custom_components.ha_hello_fairy_ble.native.asyncio.wait_for",
         lambda coro, timeout: original(coro, timeout=0.001),
     ):
         snapshot = await api.inspect_native()
@@ -296,7 +296,7 @@ async def test_native_readback_timeout_explains_single_attempt(api, client):
     client.write_gatt_char.side_effect = write
     original = asyncio.wait_for
     with patch(
-        "custom_components.hello_fairy_ble.native.asyncio.wait_for",
+        "custom_components.ha_hello_fairy_ble.native.asyncio.wait_for",
         lambda coro, timeout: original(coro, timeout=0.001),
     ):
         with pytest.raises(

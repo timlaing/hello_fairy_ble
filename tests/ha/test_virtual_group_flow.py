@@ -9,13 +9,13 @@ import pytest
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.hello_fairy_ble import RuntimeData
-from custom_components.hello_fairy_ble import button as button_platform
-from custom_components.hello_fairy_ble import switch as switch_platform
-from custom_components.hello_fairy_ble.const import DOMAIN
-from custom_components.hello_fairy_ble.light import HelloFairyGroupLight
-from custom_components.hello_fairy_ble.number import HelloFairyGroupNumber
-from custom_components.hello_fairy_ble.select import EFFECT_TO_WIRE, HelloFairyGroupSelect
+from custom_components.ha_hello_fairy_ble import RuntimeData
+from custom_components.ha_hello_fairy_ble import button as button_platform
+from custom_components.ha_hello_fairy_ble import switch as switch_platform
+from custom_components.ha_hello_fairy_ble.const import DOMAIN
+from custom_components.ha_hello_fairy_ble.light import HelloFairyGroupLight
+from custom_components.ha_hello_fairy_ble.number import HelloFairyGroupNumber
+from custom_components.ha_hello_fairy_ble.select import EFFECT_TO_WIRE, HelloFairyGroupSelect
 
 A1 = "AA:BB:CC:DD:EE:01"
 A2 = "AA:BB:CC:DD:EE:02"
@@ -94,7 +94,7 @@ async def test_reconfigure_changes_order(hass):
 
 async def test_group_power_and_picture_actions_fan_out(hass):
     entries = _add_curtains(hass)
-    from custom_components.hello_fairy_ble import async_setup
+    from custom_components.ha_hello_fairy_ble import async_setup
 
     assert await async_setup(hass, {})
     for entry in entries:

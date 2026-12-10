@@ -10,11 +10,11 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.hello_fairy_ble import RuntimeData, async_setup
-from custom_components.hello_fairy_ble.const import DOMAIN
-from custom_components.hello_fairy_ble.coordinator import HelloFairyCoordinator
-from custom_components.hello_fairy_ble.diagnostics import async_get_config_entry_diagnostics
-from custom_components.hello_fairy_ble.number import HelloFairyCurtainNumber
+from custom_components.ha_hello_fairy_ble import RuntimeData, async_setup
+from custom_components.ha_hello_fairy_ble.const import DOMAIN
+from custom_components.ha_hello_fairy_ble.coordinator import HelloFairyCoordinator
+from custom_components.ha_hello_fairy_ble.diagnostics import async_get_config_entry_diagnostics
+from custom_components.ha_hello_fairy_ble.number import HelloFairyCurtainNumber
 
 from .conftest import ADDRESS
 
