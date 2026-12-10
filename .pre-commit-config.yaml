@@ -1,0 +1,71 @@
+# See https://pre-commit.com for more information
+# See https://pre-commit.com/hooks.html for more hooks
+
+# Captured device configuration with long hex payloads; kept exactly as captured.
+exclude: ^fairy\.yaml$
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: forbid-submodules
+      - id: trailing-whitespace
+      - id: detect-private-key
+      - id: check-docstring-first
+      - id: end-of-file-fixer
+      - id: check-shebang-scripts-are-executable
+      - id: check-added-large-files
+      - id: check-yaml
+        args:
+          - --unsafe
+      - id: requirements-txt-fixer
+      - id: name-tests-test
+        exclude: ^tests/(?:.*/)?install_dependencies\.py$
+        args:
+          - --pytest-test-first
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.14
+    hooks:
+      # Run the linter.
+      - id: ruff-check
+        args:
+          - --fix
+      # Run the formatter.
+      - id: ruff-format
+  - repo: https://github.com/adrienverge/yamllint.git
+    rev: v1.38.0
+    hooks:
+      - id: yamllint
+  - repo: local
+    hooks:
+      - id: check-action-refs
+        name: Check action references
+        language: system
+        entry: python3 scripts/check_action_refs.py
+        files: ^\.github/workflows/.*\.ya?ml$
+        pass_filenames: false
+      - id: pytest
+        name: PyTest
+        entry: pytest
+        args:
+          - tests/ha
+          - -q
+        language: python
+        stages: [manual]
+        pass_filenames: false
+        additional_dependencies:
+          # BEGIN GENERATED REQUIREMENTS
+          - prek
+          - pytest
+          - pytest-homeassistant-custom-component
+          - pytest-timeout==2.4.0
+          - ruff==0.15.14
+          # END GENERATED REQUIREMENTS
+      - id: check-prek-deps
+        name: Check prek dependency sync
+        language: system
+        entry: python3 scripts/sync_prek_deps.py --check
+        args:
+          - requirements-dev.txt
+        files: ^(requirements.*\.txt|\.pre-commit-config\.yaml)$
+        pass_filenames: false
