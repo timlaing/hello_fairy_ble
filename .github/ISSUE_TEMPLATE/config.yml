@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Home Assistant Community
+    url: https://community.home-assistant.io/
+    about: Ask usage questions and share experiences in the HA Community forums
+  - name: Upstream project
+    url: https://github.com/nzrutman/hello_fairy_ble
+    about: The original hello_fairy_ble integration by @nzrutman that this fork continues

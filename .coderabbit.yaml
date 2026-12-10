@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+reviews:
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    description_keyword: ""
+  auto_approvals:
+    enabled: false
+  path_filters:
+    - "!docs/**"
+    - "!test-results/**"
+    - "!tools/**"
+    - "!DEVELOPMENT_PLAN.md"
+    - "!EVIDENCE_REGISTER.md"
+    - "!ACCEPTANCE_V1.md"
+    - "!ACCEPTANCE_V2.md"
+    - "!ACCEPTANCE_V3.md"
+    - "!SCOPE_GAP.md"
+    - "!TAKEOVER_PLAN.md"
+inheritance: true
