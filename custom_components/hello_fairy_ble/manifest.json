@@ -12,11 +12,7 @@
   ],
   "config_flow": true,
   "dependencies": [
-    "bluetooth",
-    "frontend",
-    "http",
-    "panel_custom",
-    "websocket_api"
+    "bluetooth"
   ],
   "documentation": "https://github.com/timlaing/hello_fairy_ble",
   "integration_type": "device",

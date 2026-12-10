@@ -134,10 +134,8 @@ async def test_options_flow_rejects_duplicate_members(hass, socket_enabled):
 
 async def test_group_action_persists_members_and_reports_partial_failure(hass):
     entry, coordinator = _entry(hass)
-    from unittest.mock import patch
 
-    with patch("custom_components.hello_fairy_ble.async_setup_studio", new_callable=AsyncMock):
-        assert await async_setup(hass, {})
+    assert await async_setup(hass, {})
     await hass.services.async_call(
         DOMAIN, "curtain_configure_group", {"addresses": [ADDRESS]}, blocking=True
     )

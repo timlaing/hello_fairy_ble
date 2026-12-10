@@ -78,4 +78,16 @@ Native scene loop requires info extension tag 02 (`GetDeviceInfoCmd:4878–4882`
 
 ## Validation limits
 
+## native_control payloads
+
+The `hello_fairy_ble.native_control` action accepts these payloads (`native_validation.py` is the schema source of truth):
+
+| Action | Payload fields |
+| --- | --- |
+| `inspect`, `clock_sync` | `{}` (empty object) |
+| `music` | `mode` 1-4 (required); `auto_color` bool (default true); `sensitivity` 1-100 (50); `brightness` 1-100 (100); `hue` 0-360 (0); `saturation` 0-100 (100) |
+| `scene_speed` | `speed` 0-100 (required) |
+| `countdown` | `seconds` integer 0-86400 (required); `power` bool (required) |
+| `timer` | `slot` 0-7; `hour` 0-23; `minute` 0-59; `power` bool; `enabled` bool; `weekdays` list of unique integers 1-7 (Monday=1 .. Sunday=7, empty for one-time). All fields required. |
+
 Focused tests cover captured clock bytes, music framing and readback, strict capability replies, malformed checksums/lengths, timer banks, cancellation, bounds, fractional offsets and weekday rollover. The overall framework/browser validation is recorded in [VALIDATION.md](VALIDATION.md). Tests simulate the radio; they do not establish hardware behavior. See [STUDIO_GUIDE.md](STUDIO_GUIDE.md) for one controlled music-response check after installation.

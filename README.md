@@ -1,6 +1,6 @@
 # Hello Fairy Bluetooth Lights for Home Assistant
 
-Control Hello Fairy string lights and curtains locally over Bluetooth. Use them like any Home Assistant light: turn them on or off, pick a color, dim them, or choose an animated effect. On supported models, **Hello Fairy Studio** also lets you paint patterns along a string or design pictures, animations, and playlists for one or more curtains.
+Control Hello Fairy string lights and curtains locally over Bluetooth. Use them like any Home Assistant light: turn them on or off, pick a color, dim them, or choose an animated effect. Patterns, pictures and animations are sent with the integration's Home Assistant actions.
 
 ![Hello Fairy string lights](string.jpg)
 
@@ -8,7 +8,7 @@ Control Hello Fairy string lights and curtains locally over Bluetooth. Use them 
 
 - **Home Assistant 2026.9.3 or newer**, with the [Bluetooth integration](https://www.home-assistant.io/integrations/bluetooth/) and a Bluetooth adapter or active ESPHome Bluetooth proxy within range of the lights.
 - **String lights:** Models that advertise as `Hello Fairy-*` are discovered automatically. Single-row strings that report DIY type 1, such as the 50-LED M4, also support custom patterns. Some lights are sold under other brands, including Minetom; the brand name alone does not establish compatibility.
-- **Curtains:** Studio artwork requires a 400-LED, 20×20 curtain that reports DIY type 3. Music response, countdowns, and schedules depend on the model and firmware. A light that does not support Studio uploads can still use the standard light controls.
+- **Curtains:** Picture uploads require a 400-LED, 20×20 curtain that reports DIY type 3. Music response, countdowns, and schedules depend on the model and firmware. A light that does not support picture uploads can still use the standard light controls.
 
 ## Installation
 
@@ -19,14 +19,13 @@ Control Hello Fairy string lights and curtains locally over Bluetooth. Use them 
 ## Usage
 
 - **Everyday controls:** Open the light entity to change power, brightness, color, or effect. Choose from 14 named effects, such as **Fireworks** or **Candy Cane**, or use the separate **Preset** number to try other effects your device supports. The **Speed** slider adjusts animation speed from 0 to 100. Use **Refresh status** to request the device's current state after using its remote.
-- **String patterns:** Open **Hello Fairy Studio** in the sidebar as an administrator, select a string, paint its bulbs, and choose **Send to lights**. Choose **Save as new** to make it a named light effect. To enter a pattern without painting, open **Configure → Add a pattern** on the integration entry and enter colors such as `red*5, white*5`. Saved effects can be selected on a dashboard or by name in a `light.turn_on` automation. See the [string pattern guide](docs/STUDIO_GUIDE.md#string-patterns) for motion, editing tools, and action examples.
-- **Curtain designs:** In Studio, select your curtains from left to right. Paint or import a picture, add text, or create a two-picture animation. Save designs to the library to recall them with favorite buttons or play them in a playlist. The [Studio guide](docs/STUDIO_GUIDE.md) covers layouts, clocks, messages, automations, and backups.
+- **String patterns:** Open **Configure → Add a pattern** on the integration entry and enter colors such as `red*5, white*5`, plus fill, motion, speed and brightness. Saved patterns appear in the light's effect list, so they can be selected on a dashboard or by name in a `light.turn_on` automation. Use the `hello_fairy_ble.set_string_pattern` action to send a pattern without saving it; see [docs/PROTOCOL_STRING.md](docs/PROTOCOL_STRING.md) for the pattern format.
+- **Curtain designs:** Send pictures with the `hello_fairy_ble.set_frame` or `hello_fairy_ble.static_image` actions, split a canvas across curtains with `set_virtual_frame` / `static_group_image`, and animate with `set_two_picture_animation` / `set_diy_playback`. Native text uses `native_text`; the curtain controls (`curtain_set_builtin_picture`, `curtain_set_music`, `curtain_sync_clock`) are documented in [docs/PROTOCOL_CURTAIN.md](docs/PROTOCOL_CURTAIN.md).
 
 ## Troubleshooting
 
 - **Light not found:** Power on the lights, close the phone app to release its connection, and check that the adapter or proxy is in range. Try **Add integration** for an unnamed curtain. If a proxy holds the connection after a Home Assistant restart, reload it under **Settings → Devices & services → ESPHome** or power-cycle the lights.
 - **Strip flickers or the phone app cannot connect:** Under the device's **Configure → Bluetooth connection**, set **Idle Bluetooth disconnect delay** to 3–10 seconds. The default (`0`) keeps the connection open. A short delay also helps prevent a proxy from holding the connection across restarts.
-- **Studio missing or an upload blocked:** Check that the integration loaded, sign in as an administrator, and refresh the browser. If Studio shows **Identifying device…**, bring the light into range and select **Read device type**. Check **Device status & last sent** for the reported model and layout. If an upload failed, check what the lights are showing before sending again; partial uploads are not retried automatically.
 - **Need more detail?** Enable debug logging from the integration menu in **Settings → Devices & services**, reproduce the problem, then disable logging to download the log.
 
 ## Captured BSL78A curtain controls
@@ -42,7 +41,7 @@ Original packet captures stay private and are not part of this repository. No ca
 
 ## Native curtain text (V2)
 
-The `hello_fairy_ble.native_text` action uploads short text through the controller's own DD/D3 text path. The captured sequence (DD setup, D3 configuration with acknowledgement, DD text, DD activation) is reproduced exactly; software bitmap text in Curtain Studio is a separate, unchanged feature and is never presented as native text.
+The `hello_fairy_ble.native_text` action uploads short text through the controller's own DD/D3 text path. The captured sequence (DD setup, D3 configuration with acknowledgement, DD text, DD activation) is reproduced exactly; 
 
 - Text is limited to 1–15 ASCII printable characters because those are the glyphs and lengths present in the capture. Unsupported input is rejected before any write.
 - `colour` must be one of the three captured D3 configurations: `[150,120,90]`, `[30,60,90]` or `[30,0,150]`.
@@ -70,7 +69,7 @@ The older `hello_fairy_ble.curtain_configure_group` service and per-device optio
 
 This integration was originally created by [@nzrutman](https://github.com/nzrutman) as
 [hello_fairy_ble](https://github.com/nzrutman/hello_fairy_ble), including the Hello Fairy
-protocol reverse-engineering and the Hello Fairy Studio panel. This fork continues that work;
+protocol reverse-engineering. This fork continues that work;
 documentation for the protocols and validation lives in [docs/](docs/).
 
 ## Contributing

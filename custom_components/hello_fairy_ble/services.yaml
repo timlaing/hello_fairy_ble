@@ -1,29 +1,3 @@
-start_playlist:
-  name: Start saved Studio playlist
-  description: >-
-    Play the playlist saved in Curtain Studio on these curtains in left-to-right order.
-    Each design must match the selected curtain count. Timers start after upload.
-    Playback runs in Home Assistant and stops on the first transfer failure.
-  fields:
-    playlist_id:
-      name: Saved playlist ID
-      description: Optional ID from Studio's automation details. Omit to use the selected playlist.
-      selector:
-        text:
-    addresses:
-      name: Curtain addresses
-      description: List of configured Bluetooth addresses, ordered left to right.
-      required: true
-      example: ["AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02"]
-      selector:
-        object:
-
-stop_playlist:
-  name: Stop Studio playlist
-  description: >-
-    Finish the current curtain upload, then stop further playlist sends.
-    The last design and its native movement remain on the curtain.
-
 enter_draw_mode:
   name: Enter draw mode
   description: Put one Hello Fairy 20x20 curtain into DIY drawing mode.
@@ -200,122 +174,9 @@ set_diy_playback:
           max: 100
           step: 1
 
-show_design:
-  name: Show saved design
-  description: Recall a saved design using ordered curtain addresses or its saved favorite targets. Finishes current playback upload before takeover.
-  fields:
-    design_id:
-      name: Design ID
-      required: true
-      selector:
-        text:
-    addresses:
-      name: Curtain addresses, left to right
-      selector:
-        object:
-playlist_next:
-  name: Next playlist design
-  description: Queue the next playlist design, finishing any current curtain upload first.
-playlist_previous:
-  name: Previous playlist design
-  description: Queue the previous playlist design, finishing any current curtain upload first.
-show_message:
-  name: Show a message
-  description: Render uppercase text and an optional icon as complete image pages. Duration applies to each page after upload. Stop playback to interrupt; no pixel readback is available.
-  fields:
-    addresses:
-      name: Curtain addresses, left to right
-      required: true
-      selector:
-        object:
-    text:
-      name: Message, up to 160 characters (may be empty for an icon)
-      selector:
-        text:
-    color_byte:
-      name: Text color byte (0–180, 254 off, 255 white)
-      default: 0
-      selector:
-        number:
-          min: 0
-          max: 255
-          mode: box
-    background_byte:
-      name: Background color byte (0–180, 254 off, 255 white)
-      default: 254
-      selector:
-        number:
-          min: 0
-          max: 255
-          mode: box
-    icon:
-      name: Icon
-      default: none
-      selector:
-        select:
-          options: [none, bell, heart, door]
-    duration:
-      name: Seconds per page after upload
-      default: 10
-      selector:
-        number:
-          min: 10
-          max: 86400
-          mode: box
-    restore_design_id:
-      name: Saved design to show after natural completion
-      selector:
-        text:
-start_clock:
-  name: Start curtain clock
-  description: Display a clock in Home Assistant local time using full uploads, at most once per minute. Stop with Stop playlist. The 12-hour format has no AM/PM suffix.
-  fields:
-    addresses:
-      name: Curtain addresses, left to right
-      required: true
-      selector:
-        object:
-    format:
-      name: Time format
-      default: 24h
-      selector:
-        select:
-          options: [24h, 12h]
-    color_byte:
-      name: Text color byte (0–180, 254 off, 255 white)
-      default: 0
-      selector:
-        number:
-          min: 0
-          max: 255
-          mode: box
-    background_byte:
-      name: Background color byte (0–180, 254 off, 255 white)
-      default: 254
-      selector:
-        number:
-          min: 0
-          max: 255
-          mode: box
-    interval:
-      name: Seconds between completed clock uploads
-      default: 60
-      selector:
-        number:
-          min: 60
-          max: 86400
-          mode: box
-
-playlist_pause:
-  name: Pause playlist
-  description: Finish the current design upload, then freeze the remaining hold time. The current curtain picture or native animation keeps running. Only playlists can be paused.
-playlist_resume:
-  name: Resume playlist
-  description: Continue a paused playlist from its remaining hold time without uploading the same design again.
-
 native_control:
   name: Native curtain control
-  description: Explicit experimental native action for the researched 25025 firmware 4.6.0 curtain. Inspect first. Mutations stop Studio background playback, run once, and require device readback; physical confirmation is separate. See docs/STUDIO_GUIDE.md.
+  description: Explicit experimental native action for the researched 25025 firmware 4.6.0 curtain. Inspect first. Mutations run once and require device readback; physical confirmation is separate. See docs/NATIVE_EVIDENCE.md.
   fields:
     address:
       name: One configured curtain address
@@ -330,7 +191,7 @@ native_control:
           options: [inspect, music, scene_speed, clock_sync, countdown, timer]
     payload:
       name: Settings for the selected action
-      description: Inspect and clock_sync use an empty object. Other settings are documented in docs/STUDIO_GUIDE.md. Invalid settings are rejected before any connection or playback stop.
+      description: Inspect and clock_sync use an empty object. Other settings are documented in docs/NATIVE_EVIDENCE.md. Invalid settings are rejected before any connection or playback stop.
       default: {}
       selector:
         object:
@@ -339,8 +200,7 @@ refresh_status:
   name: Refresh device status
   description: >-
     Explicitly query the Hello Fairy device for its current power, mode,
-    brightness, color, or preset state (command 01). Does not stop a running
-    Studio playlist or return pixel images.
+    brightness, color, or preset state (command 01). Does not return pixel images.
   fields:
     address:
       name: Bluetooth address
