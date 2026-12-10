@@ -32,7 +32,7 @@ def custom_integrations(enable_custom_integrations):
 
 @pytest.fixture
 def api():
-    from custom_components.hello_fairy_ble.api import HelloFairyAPI
+    from custom_components.ha_hello_fairy_ble.api import HelloFairyAPI
 
     return HelloFairyAPI(BLEDevice(ADDRESS, "Test curtain", {}), lambda: None)
 

@@ -12,8 +12,8 @@ from unittest.mock import patch
 import pytest
 import voluptuous as vol
 
-from custom_components.hello_fairy_ble.native_timers import build_clock_sync, build_timer_write
-from custom_components.hello_fairy_ble.pixel_protocol import build_packet
+from custom_components.ha_hello_fairy_ble.native_timers import build_clock_sync, build_timer_write
+from custom_components.ha_hello_fairy_ble.pixel_protocol import build_packet
 
 from .conftest import INFO_PACKET
 
@@ -81,7 +81,7 @@ def radio(api, client):
 def fast_timeout():
     original = asyncio.wait_for
     with patch(
-        "custom_components.hello_fairy_ble.native.asyncio.wait_for",
+        "custom_components.ha_hello_fairy_ble.native.asyncio.wait_for",
         lambda coro, timeout: original(coro, timeout=0.01),
     ):
         yield
@@ -210,7 +210,7 @@ async def test_countdown_mismatch_is_not_success_or_replayed(api, radio):
 async def test_explicit_clock_sync_matches_exact_echo_once(api, radio):
     now = datetime.fromtimestamp(0x6ACF985B, UTC)
     with (
-        patch("custom_components.hello_fairy_ble.native.dt_util.utcnow", return_value=now),
+        patch("custom_components.ha_hello_fairy_ble.native.dt_util.utcnow", return_value=now),
         patch.object(api, "_native_offset", return_value=180),
     ):
         result = await api.set_native("clock_sync", {})

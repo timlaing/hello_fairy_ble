@@ -1,5 +1,5 @@
 {
-  "domain": "hello_fairy_ble",
+  "domain": "ha_hello_fairy_ble",
   "name": "Hello Fairy Bluetooth Lights",
   "bluetooth": [
     {

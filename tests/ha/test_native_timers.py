@@ -6,7 +6,7 @@ https://github.com/tonylofgren/aurora-smart-home
 
 import pytest
 
-from custom_components.hello_fairy_ble.native_timers import (
+from custom_components.ha_hello_fairy_ble.native_timers import (
     build_clock_sync,
     build_countdown,
     build_timer_query,
@@ -15,7 +15,7 @@ from custom_components.hello_fairy_ble.native_timers import (
     decode_timer_bank,
     local_timer,
 )
-from custom_components.hello_fairy_ble.pixel_protocol import build_packet
+from custom_components.ha_hello_fairy_ble.pixel_protocol import build_packet
 
 
 def test_clock_matches_original_android_capture_record_494():

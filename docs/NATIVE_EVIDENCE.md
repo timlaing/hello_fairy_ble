@@ -80,7 +80,7 @@ Native scene loop requires info extension tag 02 (`GetDeviceInfoCmd:4878–4882`
 
 ## native_control payloads
 
-The `hello_fairy_ble.native_control` action accepts these payloads (`native_validation.py` is the schema source of truth):
+The `ha_hello_fairy_ble.native_control` action accepts these payloads (`native_validation.py` is the schema source of truth):
 
 | Action | Payload fields |
 | --- | --- |

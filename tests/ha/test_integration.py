@@ -11,9 +11,9 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components import hello_fairy_ble as integration
-from custom_components.hello_fairy_ble.const import DOMAIN
-from custom_components.hello_fairy_ble.coordinator import HelloFairyCoordinator
+from custom_components import ha_hello_fairy_ble as integration
+from custom_components.ha_hello_fairy_ble.const import DOMAIN
+from custom_components.ha_hello_fairy_ble.coordinator import HelloFairyCoordinator
 
 from .conftest import ADDRESS
 
@@ -34,11 +34,11 @@ def entry(hass):
 async def test_no_radio_at_startup_and_actual_coordinator(hass, entry):
     with (
         patch(
-            "custom_components.hello_fairy_ble.coordinator.bluetooth.async_ble_device_from_address",
+            "custom_components.ha_hello_fairy_ble.coordinator.bluetooth.async_ble_device_from_address",
             return_value=None,
         ),
         patch(
-            "custom_components.hello_fairy_ble.coordinator.bluetooth.async_register_callback",
+            "custom_components.ha_hello_fairy_ble.coordinator.bluetooth.async_register_callback",
             return_value=Mock(),
         ),
         patch("bleak_retry_connector.establish_connection", AsyncMock()) as connect,

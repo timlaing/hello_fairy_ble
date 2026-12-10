@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from custom_components.hello_fairy_ble.curtain_protocol import (
+from custom_components.ha_hello_fairy_ble.curtain_protocol import (
     builtin_picture,
     clock_sync,
     decode_builtin_picture,
@@ -31,7 +31,7 @@ from custom_components.hello_fairy_ble.curtain_protocol import (
     status_query,
     validate_reply,
 )
-from custom_components.hello_fairy_ble.diy_controls import decode_device_info
+from custom_components.ha_hello_fairy_ble.diy_controls import decode_device_info
 
 # Original private capture hello-fairy-device-info.pklg, record 827.
 INFO_REPLY = bytes.fromhex("aa001d342e352e3142534c37384100000000000000000001901401140203010715")

@@ -8,9 +8,9 @@ from unittest.mock import Mock
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.hello_fairy_ble import RuntimeData
-from custom_components.hello_fairy_ble.const import DOMAIN
-from custom_components.hello_fairy_ble.diagnostics import async_get_config_entry_diagnostics
+from custom_components.ha_hello_fairy_ble import RuntimeData
+from custom_components.ha_hello_fairy_ble.const import DOMAIN
+from custom_components.ha_hello_fairy_ble.diagnostics import async_get_config_entry_diagnostics
 
 
 async def test_unloaded_diagnostics_are_json_serializable(hass):

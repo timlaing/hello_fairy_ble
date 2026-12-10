@@ -19,8 +19,8 @@ Control Hello Fairy string lights and curtains locally over Bluetooth. Use them 
 ## Usage
 
 - **Everyday controls:** Open the light entity to change power, brightness, color, or effect. Choose from 14 named effects, such as **Fireworks** or **Candy Cane**, or use the separate **Preset** number to try other effects your device supports. The **Speed** slider adjusts animation speed from 0 to 100. Use **Refresh status** to request the device's current state after using its remote.
-- **String patterns:** Open **Configure → Add a pattern** on the integration entry and enter colors such as `red*5, white*5`, plus fill, motion, speed and brightness. Saved patterns appear in the light's effect list, so they can be selected on a dashboard or by name in a `light.turn_on` automation. Use the `hello_fairy_ble.set_string_pattern` action to send a pattern without saving it; see [docs/PROTOCOL_STRING.md](docs/PROTOCOL_STRING.md) for the pattern format.
-- **Curtain designs:** Send pictures with the `hello_fairy_ble.set_frame` or `hello_fairy_ble.static_image` actions, split a canvas across curtains with `set_virtual_frame` / `static_group_image`, and animate with `set_two_picture_animation` / `set_diy_playback`. Native text uses `native_text`; the curtain controls (`curtain_set_builtin_picture`, `curtain_set_music`, `curtain_sync_clock`) are documented in [docs/PROTOCOL_CURTAIN.md](docs/PROTOCOL_CURTAIN.md).
+- **String patterns:** Open **Configure → Add a pattern** on the integration entry and enter colors such as `red*5, white*5`, plus fill, motion, speed and brightness. Saved patterns appear in the light's effect list, so they can be selected on a dashboard or by name in a `light.turn_on` automation. Use the `ha_hello_fairy_ble.set_string_pattern` action to send a pattern without saving it; see [docs/PROTOCOL_STRING.md](docs/PROTOCOL_STRING.md) for the pattern format.
+- **Curtain designs:** Send pictures with the `ha_hello_fairy_ble.set_frame` or `ha_hello_fairy_ble.static_image` actions, split a canvas across curtains with `set_virtual_frame` / `static_group_image`, and animate with `set_two_picture_animation` / `set_diy_playback`. Native text uses `native_text`; the curtain controls (`curtain_set_builtin_picture`, `curtain_set_music`, `curtain_sync_clock`) are documented in [docs/PROTOCOL_CURTAIN.md](docs/PROTOCOL_CURTAIN.md).
 
 ## Troubleshooting
 
@@ -34,14 +34,14 @@ The fork adds profile-scoped support for the captured `BSL78A` / firmware `4.5.1
 
 - Power, brightness, HSV and preset controls reuse the existing light entity but use the captured outgoing frame terminators for this profile. Legacy string-light and `25025` curtain framing is unchanged.
 - Two switches expose image flip and the physical remote. Their state is read with the captured `E0/00` and `0F/00` queries; write echoes are also parsed, so `device_confirmed: true` reflects a device reply, not a guess.
-- Actions `hello_fairy_ble.curtain_set_builtin_picture`, `hello_fairy_ble.curtain_set_music`, `hello_fairy_ble.curtain_sync_clock`, `hello_fairy_ble.curtain_configure_group` and `hello_fairy_ble.curtain_release_group` send the captured command bytes. Numeric picture fields (including speed at D8 offset 2) and clock offsets are not claimed to have verified visual meaning; physical acceptance is still required.
+- Actions `ha_hello_fairy_ble.curtain_set_builtin_picture`, `ha_hello_fairy_ble.curtain_set_music`, `ha_hello_fairy_ble.curtain_sync_clock`, `ha_hello_fairy_ble.curtain_configure_group` and `ha_hello_fairy_ble.curtain_release_group` send the captured command bytes. Numeric picture fields (including speed at D8 offset 2) and clock offsets are not claimed to have verified visual meaning; physical acceptance is still required.
 - Native text and custom static-image uploads remain out of scope for this increment; no placeholder entities or actions are added.
 
 Original packet captures stay private and are not part of this repository. No capture or vendor code is required to run the integration.
 
 ## Native curtain text (V2)
 
-The `hello_fairy_ble.native_text` action uploads short text through the controller's own DD/D3 text path. The captured sequence (DD setup, D3 configuration with acknowledgement, DD text, DD activation) is reproduced exactly; 
+The `ha_hello_fairy_ble.native_text` action uploads short text through the controller's own DD/D3 text path. The captured sequence (DD setup, D3 configuration with acknowledgement, DD text, DD activation) is reproduced exactly.
 
 - Text is limited to 1–15 ASCII printable characters because those are the glyphs and lengths present in the capture. Unsupported input is rejected before any write.
 - `colour` must be one of the three captured D3 configurations: `[150,120,90]`, `[30,60,90]` or `[30,0,150]`.
@@ -50,7 +50,7 @@ The `hello_fairy_ble.native_text` action uploads short text through the controll
 
 ## Static curtain images (V3)
 
-`hello_fairy_ble.static_image` uploads one static 20x20 image using the captured A6/D0/DA sequence: 13 packets of 30 pixel records plus one final packet of 10, addressing all 400 pixels exactly once. `hello_fairy_ble.static_group_image` splits a 40x20 canvas into two ordered 20x20 tiles and uploads them sequentially.
+`ha_hello_fairy_ble.static_image` uploads one static 20x20 image using the captured A6/D0/DA sequence: 13 packets of 30 pixel records plus one final packet of 10, addressing all 400 pixels exactly once. `ha_hello_fairy_ble.static_group_image` splits a 40x20 canvas into two ordered 20x20 tiles and uploads them sequentially.
 
 - Provide 400 (or 800 for the group) protocol colour bytes, or RGB triples that are converted to the controller's one-byte hue/white/off format.
 - Optional rotation/flip corrections are applied once before column-major wire addressing.
@@ -63,7 +63,7 @@ Create a group with **Settings → Devices & services → Add Integration → He
 
 The group appears as its own device with a light entity and picture **direction**, **speed** and **brightness** number entities. Each change retransmits the complete captured D8 picture configuration to all members and reports partial failures rather than whole-group success. The native group command (`20`) is reapplied after setup/reload once the profile is verified.
 
-The older `hello_fairy_ble.curtain_configure_group` service and per-device options flow remain for compatibility, but the virtual group entry is the preferred method.
+The older `ha_hello_fairy_ble.curtain_configure_group` service and per-device options flow remain for compatibility, but the virtual group entry is the preferred method.
 
 ## Acknowledgements
 

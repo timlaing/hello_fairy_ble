@@ -16,12 +16,12 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components import hello_fairy_ble as integration
-from custom_components.hello_fairy_ble.const import CONF_PATTERNS, DOMAIN, EFFECT_PRESETS
-from custom_components.hello_fairy_ble.coordinator import HelloFairyApiData
-from custom_components.hello_fairy_ble.light import HelloFairyLight
-from custom_components.hello_fairy_ble.pixel_protocol import build_packet
-from custom_components.hello_fairy_ble.string_protocol import (
+from custom_components import ha_hello_fairy_ble as integration
+from custom_components.ha_hello_fairy_ble.const import CONF_PATTERNS, DOMAIN, EFFECT_PRESETS
+from custom_components.ha_hello_fairy_ble.coordinator import HelloFairyApiData
+from custom_components.ha_hello_fairy_ble.light import HelloFairyLight
+from custom_components.ha_hello_fairy_ble.pixel_protocol import build_packet
+from custom_components.ha_hello_fairy_ble.string_protocol import (
     MAX_NAME_LENGTH,
     MAX_SAVED_PATTERNS,
     MOTIONS,
@@ -173,7 +173,7 @@ def test_pattern_round_trip_as_text():
 
 
 def _make_api(info_packet=M4_INFO_PACKET, capacity=509):
-    from custom_components.hello_fairy_ble.api import HelloFairyAPI
+    from custom_components.ha_hello_fairy_ble.api import HelloFairyAPI
 
     api = HelloFairyAPI(BLEDevice(ADDRESS, "Hello Fairy-EEFF", {}), lambda: None)
     characteristic = SimpleNamespace(
@@ -203,7 +203,7 @@ def _make_api(info_packet=M4_INFO_PACKET, capacity=509):
 
 @pytest.fixture
 def no_sleep():
-    with patch("custom_components.hello_fairy_ble.api.asyncio.sleep", AsyncMock()) as sleep:
+    with patch("custom_components.ha_hello_fairy_ble.api.asyncio.sleep", AsyncMock()) as sleep:
         yield sleep
 
 

@@ -6,18 +6,18 @@ https://github.com/tonylofgren/aurora-smart-home
 
 import pytest
 
-from custom_components.hello_fairy_ble.native_capabilities import (
+from custom_components.ha_hello_fairy_ble.native_capabilities import (
     decode_extensions,
     is_researched_profile,
 )
-from custom_components.hello_fairy_ble.native_effects import (
+from custom_components.ha_hello_fairy_ble.native_effects import (
     build_music_command,
     build_scene_speed_command,
     build_scene_speed_query,
     decode_music_status,
     decode_scene_speed,
 )
-from custom_components.hello_fairy_ble.pixel_protocol import build_packet
+from custom_components.ha_hello_fairy_ble.pixel_protocol import build_packet
 
 
 def test_native_music_exact_wire_bytes_and_forced_auto():

@@ -15,29 +15,29 @@ from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components import hello_fairy_ble as integration
-from custom_components.hello_fairy_ble.api import HelloFairyConnectionPool
-from custom_components.hello_fairy_ble.button import (
+from custom_components import ha_hello_fairy_ble as integration
+from custom_components.ha_hello_fairy_ble.api import HelloFairyConnectionPool
+from custom_components.ha_hello_fairy_ble.button import (
     HelloFairyRefreshStatusButton,
 )
-from custom_components.hello_fairy_ble.button import (
+from custom_components.ha_hello_fairy_ble.button import (
     async_setup_entry as button_async_setup_entry,
 )
-from custom_components.hello_fairy_ble.const import DOMAIN
-from custom_components.hello_fairy_ble.coordinator import (
+from custom_components.ha_hello_fairy_ble.const import DOMAIN
+from custom_components.ha_hello_fairy_ble.coordinator import (
     HelloFairyApiData,
     HelloFairyCoordinator,
 )
-from custom_components.hello_fairy_ble.diagnostics import async_get_config_entry_diagnostics
-from custom_components.hello_fairy_ble.light import HelloFairyLight
-from custom_components.hello_fairy_ble.number import (
+from custom_components.ha_hello_fairy_ble.diagnostics import async_get_config_entry_diagnostics
+from custom_components.ha_hello_fairy_ble.light import HelloFairyLight
+from custom_components.ha_hello_fairy_ble.number import (
     HelloFairyPresetNumber,
     HelloFairySpeedNumber,
 )
-from custom_components.hello_fairy_ble.number import (
+from custom_components.ha_hello_fairy_ble.number import (
     async_setup_entry as number_async_setup_entry,
 )
-from custom_components.hello_fairy_ble.pixel_protocol import build_packet
+from custom_components.ha_hello_fairy_ble.pixel_protocol import build_packet
 
 from .conftest import ADDRESS, INFO_PACKET, STATUS_PACKET
 
@@ -115,7 +115,7 @@ async def test_light_turn_on_brightness_when_off_waits_after_power_on(hass):
     coordinator.set_power.side_effect = power
     coordinator.set_brightness.side_effect = bright
 
-    with patch("custom_components.hello_fairy_ble.light.asyncio.sleep", side_effect=sleep_spy):
+    with patch("custom_components.ha_hello_fairy_ble.light.asyncio.sleep", side_effect=sleep_spy):
         await light.async_turn_on(brightness=76)
 
     assert order == [("power", True), ("sleep", 0.1), ("brightness", 29)]
@@ -202,11 +202,11 @@ async def test_coordinators_share_hass_connection_pool_and_unregister_on_shutdow
 
     with (
         patch(
-            "custom_components.hello_fairy_ble.coordinator.bluetooth.async_ble_device_from_address",
+            "custom_components.ha_hello_fairy_ble.coordinator.bluetooth.async_ble_device_from_address",
             return_value=None,
         ),
         patch(
-            "custom_components.hello_fairy_ble.coordinator.bluetooth.async_register_callback",
+            "custom_components.ha_hello_fairy_ble.coordinator.bluetooth.async_register_callback",
             return_value=Mock(),
         ),
     ):
@@ -238,11 +238,11 @@ async def test_coordinator_requests_connectable_devices_and_wires_refresh_callba
 
     with (
         patch(
-            "custom_components.hello_fairy_ble.coordinator.bluetooth.async_ble_device_from_address",
+            "custom_components.ha_hello_fairy_ble.coordinator.bluetooth.async_ble_device_from_address",
             side_effect=[initial, refreshed],
         ) as lookup,
         patch(
-            "custom_components.hello_fairy_ble.coordinator.bluetooth.async_register_callback",
+            "custom_components.ha_hello_fairy_ble.coordinator.bluetooth.async_register_callback",
             return_value=Mock(),
         ) as register,
     ):
@@ -337,11 +337,11 @@ async def test_coordinator_set_speed_and_native_sync_push_data(hass):
 
     with (
         patch(
-            "custom_components.hello_fairy_ble.coordinator.bluetooth.async_ble_device_from_address",
+            "custom_components.ha_hello_fairy_ble.coordinator.bluetooth.async_ble_device_from_address",
             return_value=device,
         ),
         patch(
-            "custom_components.hello_fairy_ble.coordinator.bluetooth.async_register_callback",
+            "custom_components.ha_hello_fairy_ble.coordinator.bluetooth.async_register_callback",
             return_value=Mock(),
         ),
     ):
@@ -384,7 +384,7 @@ async def test_coordinator_set_speed_and_native_sync_push_data(hass):
             speed = 42
             original_wait_for = asyncio.wait_for
             with patch(
-                "custom_components.hello_fairy_ble.native.asyncio.wait_for",
+                "custom_components.ha_hello_fairy_ble.native.asyncio.wait_for",
                 lambda coro, timeout: original_wait_for(coro, timeout=0.001),
             ):
                 await coordinator.inspect_native()
@@ -434,11 +434,11 @@ async def test_options_flow_idle_disconnect_wires_coordinator_and_diagnostics(ha
 
     with (
         patch(
-            "custom_components.hello_fairy_ble.coordinator.bluetooth.async_ble_device_from_address",
+            "custom_components.ha_hello_fairy_ble.coordinator.bluetooth.async_ble_device_from_address",
             return_value=None,
         ),
         patch(
-            "custom_components.hello_fairy_ble.coordinator.bluetooth.async_register_callback",
+            "custom_components.ha_hello_fairy_ble.coordinator.bluetooth.async_register_callback",
             return_value=Mock(),
         ),
     ):

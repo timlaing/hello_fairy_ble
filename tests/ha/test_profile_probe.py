@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import AsyncMock, patch
 
-from custom_components.hello_fairy_ble.api import HelloFairyAPI
+from custom_components.ha_hello_fairy_ble.api import HelloFairyAPI
 
 TARGET_INFO = {
     "firmware": "4.5.1",
@@ -52,7 +52,7 @@ async def test_unknown_profile_falls_back_to_legacy_framing():
     api._write_packet_locked = AsyncMock()
     original = asyncio.wait_for
     with patch(
-        "custom_components.hello_fairy_ble.api.asyncio.wait_for",
+        "custom_components.ha_hello_fairy_ble.api.asyncio.wait_for",
         lambda coro, timeout: original(coro, 0.001),
     ):
         await api.set_power(True)
