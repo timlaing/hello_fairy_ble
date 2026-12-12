@@ -470,12 +470,15 @@ class HelloFairyCoordinator(DataUpdateCoordinator[HelloFairyApiData]):
 
     async def request_status(self) -> dict:
         result = await self._api.request_status()
-        for query in (self._api.query_flip, self._api.query_remote):
-            try:
-                await query()
-            except TimeoutError, ConnectionError, RuntimeError, ValueError:
-                # A failed optional query must not discard the main report.
-                pass
+        # Flip/remote readback only exists on the captured curtain profile;
+        # querying it elsewhere would raise ValueError on every refresh.
+        if self.curtain_profile_captured:
+            for query in (self._api.query_flip, self._api.query_remote):
+                try:
+                    await query()
+                except TimeoutError, ConnectionError, RuntimeError, ValueError:
+                    # A failed optional query must not discard the main report.
+                    pass
         self._async_push_data()
         return result
 
