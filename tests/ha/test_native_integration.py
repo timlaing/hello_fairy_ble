@@ -31,6 +31,14 @@ MUSIC = {
     "saturation": 100,
 }
 MUSIC_STATUS = build_packet(1, bytes([0, 0, 0, 1, 3]) + bytes.fromhex("20320320007803e8"))
+BSL78A_441 = {
+    "model": "BSL78A",
+    "firmware": "4.4.1",
+    "led_count": 400,
+    "columns": 20,
+    "rows": 20,
+    "diy_type": 3,
+}
 
 
 def entry_with_native(hass):
@@ -306,3 +314,43 @@ async def test_native_readback_timeout_explains_single_attempt(api, client):
     assert [c.args[1][1] for c in client.write_gatt_char.await_args_list] == [3, 1]
     history = api.studio_snapshot["native"]["last_command"]
     assert history["readback_confirmed"] is False
+
+
+async def test_bsl78a_441_music_without_tag_snapshot_and_action(api, client):
+    # 4.4.1 curtains can use the built-in mic even without the music_mode tag.
+    api._client = client
+    api._info_client = client
+    api._native_client = client
+    api._device_info = dict(BSL78A_441)
+    api._native_extensions = {}
+
+    snapshot = api.studio_snapshot["native"]
+    assert snapshot["music_supported"] is True
+    # Music is the only native control granted to this profile.
+    assert snapshot["profile_verified"] is False
+
+    api._native_extensions = {"music_mode": 2}
+    assert api.studio_snapshot["native"]["music_supported"] is False
+    api._native_extensions = {}
+
+    async def fake_read_device_info():
+        api._device_info = dict(BSL78A_441)
+        api._native_extensions = {}
+
+    api._read_device_info_locked = fake_read_device_info
+    packets = []
+
+    async def write(uuid, packet, response):
+        packets.append(packet)
+        reply = {1: MUSIC_STATUS, 3: build_packet(3, [])}.get(packet[1])
+        if reply:
+            await api._handle_notification(None, bytearray(reply))
+
+    client.write_gatt_char.side_effect = write
+    result = await api.set_native("music", MUSIC)
+    assert result["reported"]["music_mode"] == 2
+    assert [p[1] for p in packets] == [3, 1]
+
+    # Other native actions stay restricted to the researched 25025 profiles.
+    with pytest.raises(ValueError, match="profile"):
+        await api.set_native("scene_speed", {"speed": 70})
