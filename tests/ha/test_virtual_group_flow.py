@@ -233,3 +233,25 @@ def test_group_light_is_off_not_unknown_without_device_report(hass):
     group.add_to_hass(hass)
     entity = HelloFairyGroupLight(hass, group)
     assert entity.is_on is False
+
+
+async def test_group_parent_resolves_device_by_identifier(hass):
+    from homeassistant.helpers import device_registry as dr
+
+    from custom_components.ha_hello_fairy_ble.group_state import group_parent
+
+    group = MockConfigEntry(
+        domain=DOMAIN,
+        title="Group",
+        unique_id="group-parent-test",
+        data={"entry_type": "group", "name": "Group", "members": [A1, A2]},
+    )
+    group.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=group.entry_id,
+        identifiers={(DOMAIN, "group-parent-test")},
+        name="Group",
+    )
+
+    assert group_parent(hass, A1) == device.id
+    assert group_parent(hass, "AA:BB:CC:DD:EE:99") is None
