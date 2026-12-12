@@ -1,0 +1,67 @@
+name: SonarQube Cloud
+
+# CI-based analysis for SonarQube Cloud, including the Python test coverage
+# report (coverage.xml) referenced by sonar-project.properties.
+#
+# This workflow is a no-op until the SONAR_TOKEN repository secret exists and
+# automatic analysis has been disabled in the SonarQube Cloud project
+# settings. See the PR that added this workflow for the exact manual steps.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sonarqube:
+    name: SonarQube Cloud
+    runs-on: ubuntu-latest
+    steps:
+      # Job-level `if` cannot read secrets, so gate every following step on a
+      # step output instead. Without the secret the job succeeds without doing
+      # any work.
+      - name: Check for SONAR_TOKEN
+        id: sonar-token
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -n "${SONAR_TOKEN}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "SONAR_TOKEN is not configured; skipping SonarQube Cloud analysis."
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.sonar-token.outputs.enabled == 'true'
+        with:
+          # Full history gives the scanner accurate blame and new-code data.
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        if: steps.sonar-token.outputs.enabled == 'true'
+        with:
+          python-version: "3.14"
+
+      - name: Install test dependencies
+        if: steps.sonar-token.outputs.enabled == 'true'
+        run: |
+          pip install pytest-homeassistant-custom-component==0.13.372 pytest-cov
+          python tests/install_dependencies.py
+
+      - name: Run tests with coverage
+        if: steps.sonar-token.outputs.enabled == 'true'
+        run: >
+          pytest tests/ha -q
+          --cov=custom_components.ha_hello_fairy_ble
+          --cov-report=xml
+
+      - name: SonarQube Scan
+        if: steps.sonar-token.outputs.enabled == 'true'
+        uses: SonarSource/sonarqube-scan-action@v8
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
