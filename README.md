@@ -6,7 +6,6 @@
 [![GitHub license](https://img.shields.io/github/license/timlaing/hello_fairy_ble.svg)](LICENSE)
 
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
-[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=coverage)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
 [![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
 [![Reliability Rating](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=reliability_rating)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
 
