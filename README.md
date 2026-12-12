@@ -4,12 +4,25 @@
 [![GitHub stars](https://img.shields.io/github/stars/timlaing/hello_fairy_ble.svg)](https://github.com/timlaing/hello_fairy_ble/stargazers)
 [![GitHub issues](https://img.shields.io/github/issues/timlaing/hello_fairy_ble.svg)](https://github.com/timlaing/hello_fairy_ble/issues)
 [![GitHub license](https://img.shields.io/github/license/timlaing/hello_fairy_ble.svg)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/timlaing/hello_fairy_ble)](https://github.com/timlaing/hello_fairy_ble/releases)
 
-[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
+[![HACS badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.12%2B-blue)](https://www.home-assistant.io/)
+[![Python](https://img.shields.io/badge/python-3.14-blue)](https://www.python.org/)
+
+[![Lines of Code](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=ncloc)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
+[![Code style: Ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
+[![Duplicated Lines (%)](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=duplicated_lines_density)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=coverage)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
+
+[![Vulnerabilities](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=vulnerabilities)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
+[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
 [![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
 [![Reliability Rating](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=reliability_rating)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
-
-[![HACS badge](https://img.shields.io/badge/HACS-Custom-orange.svg?style=for-the-badge)](https://github.com/hacs/integration)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
+[![Code Smells](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=code_smells)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
+[![Bugs](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=bugs)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
+[![Technical Debt](https://sonarcloud.io/api/project_badges/measure?project=timlaing_hello_fairy_ble&metric=sqale_index)](https://sonarcloud.io/summary/new_code?id=timlaing_hello_fairy_ble)
 
 ## Overview
 
