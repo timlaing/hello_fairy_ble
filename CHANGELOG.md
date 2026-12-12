@@ -2,6 +2,18 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
+## 2026.12.1
+
+- Rewrite the README in the ha_tuya_ble style, move the curtain details to `docs/CURTAIN_CONTROLS.md`, drop the repository image, and remove the unused JavaScript CodeQL language (#8).
+- Add community and contribution files: CodeRabbit configuration, `CONTRIBUTING.md`, issue forms and a pull request template (#9).
+- Add prek lint and action-reference checks (#10).
+- Test only the current Home Assistant plugin version; Python stays 3.14 (#11).
+- Add `SECURITY.md`, `CODE_OF_CONDUCT.md` and `SUPPORTED_DEVICES.md` (#12).
+- Add Sonar project properties and Dependabot configuration, with daily Dependabot updates (#13).
+- Bump `actions/setup-python` from 5 to 7 (#14).
+- Add the prek dependency sync workflow for Dependabot branches (#16).
+- Replace the deprecated `device_registry.async_get_device` call in `group_parent` with the entry-scoped lookup (#17, #18).
+
 ## 2026.12.0
 
 First release of this fork as a standalone integration, maintained by @timlaing and based on the original
