@@ -59,7 +59,7 @@ repos:
           - pytest
           - pytest-homeassistant-custom-component
           - pytest-timeout==2.4.0
-          - ruff==0.15.14
+          - ruff==0.17.6
           # END GENERATED REQUIREMENTS
       - id: check-prek-deps
         name: Check prek dependency sync
