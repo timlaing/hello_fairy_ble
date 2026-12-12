@@ -13,6 +13,15 @@ from custom_components.ha_hello_fairy_ble.coordinator import HelloFairyCoordinat
 
 from .conftest import ADDRESS
 
+CURTAIN_CAPABILITIES = {
+    "firmware": "4.5.1",
+    "model": "BSL78A",
+    "led_count": 400,
+    "columns": 20,
+    "rows": 20,
+    "diy_type": 3,
+}
+
 
 def _entry(hass):
     entry = MockConfigEntry(
@@ -108,3 +117,51 @@ async def test_initial_status_read_cancelled_on_shutdown(hass):
 
     await coordinator.async_shutdown()
     assert task.cancelled()
+
+
+async def test_request_status_skips_flip_remote_on_non_captured_profile(hass):
+    coordinator = _coordinator(hass, _entry(hass))
+    coordinator._api.request_status = AsyncMock(return_value={"power": True})
+    coordinator._api.query_flip = AsyncMock(return_value=True)
+    coordinator._api.query_remote = AsyncMock(return_value=False)
+    coordinator._async_push_data = Mock()
+
+    assert not coordinator.curtain_profile_captured
+    assert await coordinator.request_status() == {"power": True}
+
+    coordinator._api.query_flip.assert_not_awaited()
+    coordinator._api.query_remote.assert_not_awaited()
+    coordinator._async_push_data.assert_called_once()
+    await coordinator.async_shutdown()
+
+
+async def test_request_status_reads_flip_remote_on_captured_profile(hass):
+    coordinator = _coordinator(hass, _entry(hass))
+    coordinator._api._device_info = dict(CURTAIN_CAPABILITIES)
+    coordinator._api.request_status = AsyncMock(return_value={"power": True})
+    coordinator._api.query_flip = AsyncMock(return_value=True)
+    coordinator._api.query_remote = AsyncMock(return_value=False)
+    coordinator._async_push_data = Mock()
+
+    assert coordinator.curtain_profile_captured
+    assert await coordinator.request_status() == {"power": True}
+
+    coordinator._api.query_flip.assert_awaited_once()
+    coordinator._api.query_remote.assert_awaited_once()
+    await coordinator.async_shutdown()
+
+
+async def test_request_status_keeps_report_when_optional_query_fails(hass):
+    coordinator = _coordinator(hass, _entry(hass))
+    coordinator._api._device_info = dict(CURTAIN_CAPABILITIES)
+    coordinator._api.request_status = AsyncMock(return_value={"power": True})
+    coordinator._api.query_flip = AsyncMock(side_effect=ValueError("wrong profile"))
+    coordinator._api.query_remote = AsyncMock(side_effect=TimeoutError("no answer"))
+    coordinator._async_push_data = Mock()
+
+    assert await coordinator.request_status() == {"power": True}
+
+    coordinator._api.query_flip.assert_awaited_once()
+    coordinator._api.query_remote.assert_awaited_once()
+    coordinator._async_push_data.assert_called_once()
+    await coordinator.async_shutdown()
