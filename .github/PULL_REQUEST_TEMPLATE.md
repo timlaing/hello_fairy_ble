@@ -51,7 +51,7 @@
 - [ ] This PR is a single, self-contained change (one fix or feature only)
 - [ ] The PR is editable by maintainers (`maintainer_can_modify` / "Allow edits from maintainers")
 - [ ] Ran `.venv/bin/ruff check --no-cache .` and `.venv/bin/ruff format --check --no-cache .` (or `.venv/bin/prek run --all-files` once hooks are configured) — all checks pass
-- [ ] Ran `.venv/bin/python -m pytest tests/ha -q` — all tests pass
+- [ ] Ran `.venv/bin/python -m pytest tests -q` — all tests pass
 - [ ] Added or updated tests for the changed behaviour
 - [ ] The actions are passing without any disabled checks in my repository
 

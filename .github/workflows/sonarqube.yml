@@ -50,13 +50,12 @@ jobs:
       - name: Install test dependencies
         if: steps.sonar-token.outputs.enabled == 'true'
         run: |
-          pip install pytest-homeassistant-custom-component==0.13.372 pytest-cov
-          python tests/install_dependencies.py
+          pip install -r requirements-dev.txt
 
       - name: Run tests with coverage
         if: steps.sonar-token.outputs.enabled == 'true'
         run: >
-          pytest tests/ha -q
+          pytest tests -q
           --cov=custom_components.ha_hello_fairy_ble
           --cov-report=xml
 

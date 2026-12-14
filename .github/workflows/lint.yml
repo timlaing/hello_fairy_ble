@@ -20,6 +20,9 @@ jobs:
           python-version: "3.14"
           cache: pip
 
+      # The Python prek hooks run via `uv run --with .[dev] ...`.
+      - uses: astral-sh/setup-uv@v10.4.2
+
       - name: Install Python dependencies
         run: |
           python -m venv .venv

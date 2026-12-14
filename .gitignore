@@ -1,4 +1,5 @@
 __pycache__/
+*.egg-info/
 *.pyc
 .coverage
 .coverage.*
@@ -10,6 +11,9 @@ node_modules
 test-results/
 .venv
 .venv-366
+# Generated locally by uv from requirements-dev.txt (via pyproject.toml's
+# dynamic dev extra); requirements-dev.txt is the committed source.
+/uv.lock
 
 # Local development/planning artefacts: never commit or publish these.
 /DEVELOPMENT_PLAN.md

@@ -1,9 +1,6 @@
 # See https://pre-commit.com for more information
 # See https://pre-commit.com/hooks.html for more hooks
 
-# Captured device configuration with long hex payloads; kept exactly as captured.
-exclude: ^fairy\.yaml$
-
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -18,26 +15,34 @@ repos:
       - id: check-yaml
         args:
           - --unsafe
-      - id: requirements-txt-fixer
       - id: name-tests-test
-        exclude: ^tests/(?:.*/)?install_dependencies\.py$
         args:
           - --pytest-test-first
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.14
-    hooks:
-      # Run the linter.
-      - id: ruff-check
-        args:
-          - --fix
-      # Run the formatter.
-      - id: ruff-format
-  - repo: https://github.com/adrienverge/yamllint.git
-    rev: v1.38.0
-    hooks:
-      - id: yamllint
   - repo: local
     hooks:
+      # Python hooks run through uv's ephemeral --with environments for
+      # isolation. The only spec is .[dev], whose contents pyproject.toml
+      # loads dynamically from requirements-dev.txt -- the single
+      # hand-maintained list. (--no-sync leaves the pip-managed .venv
+      # untouched; prek installs additional_dependencies from a temp dir,
+      # where ".[dev]" cannot resolve the local project.)
+      - id: ruff-check
+        name: Ruff check
+        entry: uv run --no-sync --with ".[dev]" ruff
+        language: system
+        args: [check, --fix]
+        types: [python]
+      - id: ruff-format
+        name: Ruff format
+        entry: uv run --no-sync --with ".[dev]" ruff
+        language: system
+        args: [format]
+        types: [python]
+      - id: yamllint
+        name: YAMLLint
+        entry: uv run --no-sync --with ".[dev]" yamllint
+        language: system
+        types: [yaml]
       - id: check-action-refs
         name: Check action references
         language: system
@@ -46,27 +51,10 @@ repos:
         pass_filenames: false
       - id: pytest
         name: PyTest
-        entry: pytest
-        args:
-          - tests/ha
-          - -q
-        language: python
-        stages: [manual]
-        pass_filenames: false
-        additional_dependencies:
-          # BEGIN GENERATED REQUIREMENTS
-          - prek
-          - pytest
-          - pytest-cov
-          - pytest-homeassistant-custom-component
-          - pytest-timeout==2.4.0
-          - ruff==0.17.7
-          # END GENERATED REQUIREMENTS
-      - id: check-prek-deps
-        name: Check prek dependency sync
+        entry: uv run --no-sync --with ".[dev]" pytest
         language: system
-        entry: python3 scripts/sync_prek_deps.py --check
         args:
-          - requirements-dev.txt
-        files: ^(requirements.*\.txt|\.pre-commit-config\.yaml)$
+          - tests
+          - -q
+        stages: [manual]
         pass_filenames: false
