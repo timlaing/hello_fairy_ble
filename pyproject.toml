@@ -29,13 +29,14 @@ optional-dependencies = {dev = {file = ["requirements-dev.txt"]}}
 [tool.uv]
 package = false
 # Dependencies and version are loaded dynamically from files outside
-# pyproject.toml (requirements-dev.txt and api.PATCH_VERSION); list them
-# as cache keys so uv rebuilds cached project metadata when they change
-# instead of reusing stale pins.
+# pyproject.toml (requirements-dev.txt, manifest.json via _version.py);
+# list them as cache keys so uv rebuilds cached project metadata when
+# they change instead of reusing stale pins.
 cache-keys = [
     {file = "pyproject.toml"},
     {file = "requirements-dev.txt"},
-    {file = "custom_components/ha_hello_fairy_ble/api.py"},
+    {file = "custom_components/ha_hello_fairy_ble/manifest.json"},
+    {file = "_version.py"},
 ]
 
 [tool.pytest.ini_options]
