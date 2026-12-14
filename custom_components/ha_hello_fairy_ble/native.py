@@ -97,13 +97,23 @@ class NativeControls:
             for t in bank
         )
 
-    def _native_snapshot(self):
-        fresh = bool(
+    def _native_fresh(self):
+        return bool(
             self._client is not None
             and self._client.is_connected
             and self._info_client is self._client
             and self._native_client is self._client
         )
+
+    def _native_verified_timers(self):
+        return [
+            local_timer(t, self._native_offset())
+            for command in (6, 7)
+            for t in self._native_banks.get(command, [])
+        ]
+
+    def _native_snapshot(self):
+        fresh = self._native_fresh()
         full_profile = fresh and is_researched_profile(self._device_info)
         return copy.deepcopy(
             {
@@ -113,13 +123,7 @@ class NativeControls:
                 "scene_speed_supported": full_profile and self._native_speed is not None,
                 "scene_speed": self._native_speed if full_profile else None,
                 "timers_supported": full_profile and self._timers_verified(),
-                "timers": [
-                    local_timer(t, self._native_offset())
-                    for command in (6, 7)
-                    for t in self._native_banks.get(command, [])
-                ]
-                if full_profile
-                else [],
+                "timers": self._native_verified_timers() if full_profile else [],
                 "utc_offset_minutes": self._native_offset(),
                 "font_report": self._native_font if full_profile else None,
                 "last_command": self._native_history,
@@ -222,53 +226,172 @@ class NativeControls:
                     )
             return self.studio_snapshot
 
+    def _build_music_packet(self, payload):
+        if payload["mode"] == 1:
+            payload["auto_color"] = True
+        return build_music_command(
+            **{k: v for k, v in payload.items() if k != "auto_color"},
+            auto=payload["auto_color"],
+        )
+
+    def _build_native_packet(self, action, payload):
+        """Build the single-attempt packet; pure validation already completed."""
+        if action == "music":
+            return self._build_music_packet(payload)
+        if action == "scene_speed":
+            return build_scene_speed_command(payload["speed"])
+        if action == "clock_sync":
+            return build_clock_sync(int(dt_util.utcnow().timestamp()), self._native_offset())
+        if action == "countdown":
+            return build_countdown(**payload)
+        if action == "timer":
+            return build_timer_write(**payload, utc_offset_minutes=self._native_offset())
+        return None
+
+    def _check_music_supported(self):
+        if not is_music_supported(self._device_info, self._native_extensions):
+            raise ValueError("Curtain has not advertised compatible built-in microphone support")
+
+    async def _native_check_scene_speed_locked(self):
+        if self._native_speed is None:
+            raise ValueError(
+                "Inspect native capabilities on this connection before setting scene speed"
+            )
+        report = await self._native_read_status_locked()
+        if report.get("mode") != 2 or report.get("scene") not in EFFECT_PRESETS.values():
+            raise ValueError(
+                "Select a built-in scene first; scene speed does not control DIY movement"
+            )
+
+    async def _native_prepare_timer_locked(self):
+        if not self._timers_verified():
+            raise ValueError(
+                "Inspect both timer banks on this connection before editing a schedule"
+            )
+        await self._read_native_banks_locked()
+        return copy.deepcopy(self._native_banks)
+
+    async def _native_pre_write_checks_locked(self, action):
+        """Action-specific gates that must pass before the single write."""
+        if action == "music":
+            self._check_music_supported()
+        elif action == "scene_speed":
+            await self._native_check_scene_speed_locked()
+        elif action == "timer":
+            return await self._native_prepare_timer_locked()
+        return None
+
+    async def _native_send_locked(self, action, packet):
+        if action == "clock_sync":
+            packet = build_clock_sync(int(dt_util.utcnow().timestamp()), self._native_offset())
+            self._native_clock_expected = packet
+            try:
+                await self._native_query_locked(5, packet)
+            finally:
+                self._native_clock_expected = None
+            return
+        if action == "music":
+            self._in_draw_mode = False
+            self._last_playback = None
+        await self._native_write_locked(packet, expect_ack=action == "music")
+
+    async def _native_confirm_music_locked(self, payload):
+        report = await self._native_read_status_locked()
+        expected = {
+            "mode": 3,
+            "music_mode": payload["mode"],
+            "microphone": "device",
+            "auto_color": payload["auto_color"],
+            "sensitivity": payload["sensitivity"],
+            "brightness_percent": payload["brightness"],
+            "hue": payload["hue"],
+            "saturation_raw": payload["saturation"] * 10,
+        }
+        if any(report.get(k) != v for k, v in expected.items()):
+            raise ValueError(
+                "Music sent once, but device settings did not match. Check the lights before sending again"
+            )
+
+    async def _native_confirm_scene_speed_locked(self, payload):
+        self._native_speed = None
+        await self._native_query_locked(0x0C, build_scene_speed_query())
+        if self._native_speed != payload["speed"]:
+            raise ValueError(
+                "Scene-speed readback differs; command was sent once. Check the lights"
+            )
+
+    @staticmethod
+    def _countdown_readback_mismatch(seconds, remaining):
+        return (
+            remaining is None
+            or not 0 <= seconds - remaining <= 10
+            or seconds > 0
+            and remaining == 0
+        )
+
+    async def _native_confirm_countdown_locked(self, payload):
+        report = await self._native_read_status_locked()
+        remaining = report.get("countdown_seconds")
+        if self._countdown_readback_mismatch(payload["seconds"], remaining):
+            raise ValueError(
+                "Countdown sent once, but remaining time did not match. Check the lights"
+            )
+
+    def _converted_timer_readback(self, payload):
+        timer = next(
+            t for bank in self._native_banks.values() for t in bank if t["slot"] == payload["slot"]
+        )
+        return local_timer(timer, self._native_offset())
+
+    @staticmethod
+    def _timer_readback_mismatch(converted, payload):
+        expected = {**payload, "weekdays": sorted(payload["weekdays"]), "exists": True}
+        return any(converted.get(k) != v for k, v in expected.items())
+
+    @staticmethod
+    def _timer_slot_changed(before, after):
+        return any(before[k] != after[k] for k in before if k != "executed")
+
+    def _check_other_timer_slots_unchanged(self, payload, previous_timers):
+        for command, timers in previous_timers.items():
+            for before, after in zip(timers, self._native_banks[command], strict=True):
+                if before["slot"] == payload["slot"]:
+                    continue
+                if self._timer_slot_changed(before, after):
+                    raise ValueError(
+                        "Schedule sent once, but another slot changed in readback. Check device schedules"
+                    )
+
+    async def _native_confirm_timer_locked(self, payload, previous_timers):
+        self._native_banks = {}
+        await self._read_native_banks_locked()
+        converted = self._converted_timer_readback(payload)
+        if self._timer_readback_mismatch(converted, payload):
+            raise ValueError(
+                "Schedule sent once, but slot readback did not match. Check the lights"
+            )
+        self._check_other_timer_slots_unchanged(payload, previous_timers)
+
+    async def _native_confirm_readback_locked(self, action, payload, previous_timers):
+        if action == "music":
+            await self._native_confirm_music_locked(payload)
+        elif action == "scene_speed":
+            await self._native_confirm_scene_speed_locked(payload)
+        elif action == "countdown":
+            await self._native_confirm_countdown_locked(payload)
+        elif action == "timer":
+            await self._native_confirm_timer_locked(payload, previous_timers)
+
     async def set_native(self, action: str, payload: dict):
         """One deliberate command, no write retry or optimistic readback."""
         if action not in SCHEMAS or action == "inspect":
             raise ValueError("Unsupported native action")
         payload = SCHEMAS[action](payload)
         # Complete pure validation before any radio query or write.
-        packet = None
-        if action == "music":
-            if payload["mode"] == 1:
-                payload["auto_color"] = True
-            packet = build_music_command(
-                **{k: v for k, v in payload.items() if k != "auto_color"},
-                auto=payload["auto_color"],
-            )
-        elif action == "scene_speed":
-            packet = build_scene_speed_command(payload["speed"])
-        elif action == "clock_sync":
-            packet = build_clock_sync(int(dt_util.utcnow().timestamp()), self._native_offset())
-        elif action == "countdown":
-            packet = build_countdown(**payload)
-        elif action == "timer":
-            packet = build_timer_write(**payload, utc_offset_minutes=self._native_offset())
+        packet = self._build_native_packet(action, payload)
         async with self._command_lock:
             await self._native_prepare_locked(action)
-            if action == "music" and not is_music_supported(
-                self._device_info, self._native_extensions
-            ):
-                raise ValueError(
-                    "Curtain has not advertised compatible built-in microphone support"
-                )
-            if action == "scene_speed":
-                if self._native_speed is None:
-                    raise ValueError(
-                        "Inspect native capabilities on this connection before setting scene speed"
-                    )
-                report = await self._native_read_status_locked()
-                if report.get("mode") != 2 or report.get("scene") not in EFFECT_PRESETS.values():
-                    raise ValueError(
-                        "Select a built-in scene first; scene speed does not control DIY movement"
-                    )
-            if action == "timer":
-                if not self._timers_verified():
-                    raise ValueError(
-                        "Inspect both timer banks on this connection before editing a schedule"
-                    )
-                await self._read_native_banks_locked()
-                previous_timers = copy.deepcopy(self._native_banks)
+            previous_timers = await self._native_pre_write_checks_locked(action)
             # Write once. Record an attempt separately from transport completion.
             self._native_history = {
                 "action": action,
@@ -277,77 +400,9 @@ class NativeControls:
                 "source": "last_command",
                 "readback_confirmed": False,
             }
-            if action == "clock_sync":
-                packet = build_clock_sync(int(dt_util.utcnow().timestamp()), self._native_offset())
-                self._native_clock_expected = packet
-                try:
-                    await self._native_query_locked(5, packet)
-                finally:
-                    self._native_clock_expected = None
-            else:
-                if action == "music":
-                    self._in_draw_mode = False
-                    self._last_playback = None
-                await self._native_write_locked(packet, expect_ack=action == "music")
+            await self._native_send_locked(action, packet)
             self._native_history["sent_at"] = dt_util.utcnow().isoformat()
-            if action == "music":
-                report = await self._native_read_status_locked()
-                expected = {
-                    "mode": 3,
-                    "music_mode": payload["mode"],
-                    "microphone": "device",
-                    "auto_color": payload["auto_color"],
-                    "sensitivity": payload["sensitivity"],
-                    "brightness_percent": payload["brightness"],
-                    "hue": payload["hue"],
-                    "saturation_raw": payload["saturation"] * 10,
-                }
-                if any(report.get(k) != v for k, v in expected.items()):
-                    raise ValueError(
-                        "Music sent once, but device settings did not match. Check the lights before sending again"
-                    )
-            elif action == "scene_speed":
-                self._native_speed = None
-                await self._native_query_locked(0x0C, build_scene_speed_query())
-                if self._native_speed != payload["speed"]:
-                    raise ValueError(
-                        "Scene-speed readback differs; command was sent once. Check the lights"
-                    )
-            elif action == "countdown":
-                report = await self._native_read_status_locked()
-                remaining = report.get("countdown_seconds")
-                if (
-                    remaining is None
-                    or not 0 <= payload["seconds"] - remaining <= 10
-                    or payload["seconds"] > 0
-                    and remaining == 0
-                ):
-                    raise ValueError(
-                        "Countdown sent once, but remaining time did not match. Check the lights"
-                    )
-            elif action == "timer":
-                self._native_banks = {}
-                await self._read_native_banks_locked()
-                timer = next(
-                    t
-                    for b in self._native_banks.values()
-                    for t in b
-                    if t["slot"] == payload["slot"]
-                )
-                converted = local_timer(timer, self._native_offset())
-                expected = {**payload, "weekdays": sorted(payload["weekdays"]), "exists": True}
-                if any(converted.get(k) != v for k, v in expected.items()):
-                    raise ValueError(
-                        "Schedule sent once, but slot readback did not match. Check the lights"
-                    )
-                for command, timers in previous_timers.items():
-                    for before, after in zip(timers, self._native_banks[command], strict=True):
-                        if before["slot"] == payload["slot"]:
-                            continue
-                        if any(before[k] != after[k] for k in before if k != "executed"):
-                            raise ValueError(
-                                "Schedule sent once, but another slot changed in readback. Check device schedules"
-                            )
+            await self._native_confirm_readback_locked(action, payload, previous_timers)
             self._native_history["readback_confirmed"] = True
             self._native_history["confirmed_at"] = dt_util.utcnow().isoformat()
             return self.studio_snapshot
