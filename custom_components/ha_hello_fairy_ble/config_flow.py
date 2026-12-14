@@ -401,38 +401,55 @@ class HelloFairyOptionsFlow(OptionsFlow):
             ),
         )
 
-    async def async_step_pattern(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        errors: dict[str, str] = {}
-        placeholders = {
+    @staticmethod
+    def _pattern_placeholders() -> dict[str, str]:
+        return {
             "error": "",
             "max_length": str(MAX_NAME_LENGTH),
             "max_patterns": str(MAX_SAVED_PATTERNS),
         }
+
+    def _pattern_name_error(self, name: str, patterns: dict[str, dict]) -> str | None:
+        if not name:
+            return "name_required"
+        if len(name) > MAX_NAME_LENGTH:
+            return "name_too_long"
+        if name in EFFECT_PRESETS:
+            return "name_is_builtin"
+        if name in patterns and name != self._editing:
+            return "name_exists"
+        return None
+
+    def _validate_pattern_input(
+        self, user_input: dict[str, Any], patterns: dict[str, dict], placeholders: dict[str, str]
+    ) -> tuple[str, StringPattern, dict[str, str]]:
+        errors: dict[str, str] = {}
+        name = user_input[CONF_PATTERN_NAME].strip()
+        pattern = StringPattern(
+            colors=user_input[CONF_COLORS].strip(),
+            fill=user_input[CONF_FILL],
+            motion=user_input[CONF_MOTION],
+            speed=int(user_input[CONF_SPEED]),
+            brightness=int(user_input[CONF_BRIGHTNESS]),
+        )
+        name_error = self._pattern_name_error(name, patterns)
+        if name_error:
+            errors[CONF_PATTERN_NAME] = name_error
+        if self._editing is None and len(patterns) >= MAX_SAVED_PATTERNS:
+            errors["base"] = "too_many_patterns"
+        try:
+            pattern.validate()
+        except ValueError as err:
+            errors[CONF_COLORS] = "invalid_pattern"
+            placeholders["error"] = str(err)
+        return name, pattern, errors
+
+    async def async_step_pattern(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        errors: dict[str, str] = {}
+        placeholders = self._pattern_placeholders()
         patterns = self._patterns
         if user_input is not None:
-            name = user_input[CONF_PATTERN_NAME].strip()
-            pattern = StringPattern(
-                colors=user_input[CONF_COLORS].strip(),
-                fill=user_input[CONF_FILL],
-                motion=user_input[CONF_MOTION],
-                speed=int(user_input[CONF_SPEED]),
-                brightness=int(user_input[CONF_BRIGHTNESS]),
-            )
-            if not name:
-                errors[CONF_PATTERN_NAME] = "name_required"
-            elif len(name) > MAX_NAME_LENGTH:
-                errors[CONF_PATTERN_NAME] = "name_too_long"
-            elif name in EFFECT_PRESETS:
-                errors[CONF_PATTERN_NAME] = "name_is_builtin"
-            elif name in patterns and name != self._editing:
-                errors[CONF_PATTERN_NAME] = "name_exists"
-            if self._editing is None and len(patterns) >= MAX_SAVED_PATTERNS:
-                errors["base"] = "too_many_patterns"
-            try:
-                pattern.validate()
-            except ValueError as err:
-                errors[CONF_COLORS] = "invalid_pattern"
-                placeholders["error"] = str(err)
+            name, pattern, errors = self._validate_pattern_input(user_input, patterns, placeholders)
             if not errors:
                 if self._editing is not None and self._editing != name:
                     patterns.pop(self._editing, None)

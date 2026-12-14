@@ -59,12 +59,12 @@ def client(api):
 
     async def write(uuid, packet, response):
         if packet[:3] == b"\xaa\x00\x00":
-            await api._handle_notification(None, bytearray(INFO_PACKET))
+            api._handle_notification(None, bytearray(INFO_PACKET))
         elif packet[:3] == b"\xaa\x01\x00":
-            await api._handle_notification(None, bytearray(STATUS_PACKET))
+            api._handle_notification(None, bytearray(STATUS_PACKET))
         elif packet[1] in (2, 3):
             cmd = packet[1]
-            await api._handle_notification(None, bytearray([170, cmd, 0, (170 + cmd) & 255]))
+            api._handle_notification(None, bytearray([170, cmd, 0, (170 + cmd) & 255]))
 
     c.disconnect = AsyncMock(side_effect=disconnect)
     c.write_gatt_char = AsyncMock(side_effect=write)

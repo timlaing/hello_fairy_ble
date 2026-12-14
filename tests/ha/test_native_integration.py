@@ -58,7 +58,7 @@ def entry_with_native(hass):
 
 async def test_native_registration_never_discovers_or_sends(hass):
     coordinator = entry_with_native(hass)
-    await async_setup_native(hass)
+    async_setup_native(hass)
     coordinator.inspect_native.assert_not_awaited()
     coordinator.set_native.assert_not_awaited()
 
@@ -66,7 +66,7 @@ async def test_native_registration_never_discovers_or_sends(hass):
 async def test_native_service_ble_failure_becomes_ha_error_without_retry(hass):
     coordinator = entry_with_native(hass)
     coordinator.set_native.side_effect = BleakError("Bluetooth GATT Error handle=12 error=133")
-    await async_setup_native(hass)
+    async_setup_native(hass)
     with pytest.raises(HomeAssistantError, match="Bluetooth GATT Error handle=12 error=133"):
         await hass.services.async_call(
             DOMAIN,
@@ -158,7 +158,7 @@ async def test_music_ack_then_fresh_status_one_command(api, client):
         packets.append(packet)
         reply = {0: INFO_PACKET, 1: MUSIC_STATUS, 3: build_packet(3, [])}.get(packet[1])
         if reply:
-            await api._handle_notification(None, bytearray(reply))
+            api._handle_notification(None, bytearray(reply))
 
     client.write_gatt_char.side_effect = write
     result = await api.set_native("music", MUSIC)
@@ -170,7 +170,7 @@ async def test_music_ack_then_fresh_status_one_command(api, client):
 
 
 async def test_music_write_failure_not_replayed(api, client):
-    await api._handle_notification(None, bytearray(INFO_PACKET))
+    api._handle_notification(None, bytearray(INFO_PACKET))
     client.write_gatt_char.side_effect = BleakError("radio failed")
     with patch("bleak_retry_connector.establish_connection", AsyncMock()) as connect:
         with pytest.raises(BleakError):
@@ -180,16 +180,16 @@ async def test_music_write_failure_not_replayed(api, client):
 
 
 async def test_wrong_music_mode_readback_not_success_or_replayed(api, client):
-    await api._handle_notification(None, bytearray(INFO_PACKET))
+    api._handle_notification(None, bytearray(INFO_PACKET))
 
     async def write(uuid, packet, response):
         if packet[1] == 3:
-            await api._handle_notification(None, bytearray(build_packet(3, [])))
+            api._handle_notification(None, bytearray(build_packet(3, [])))
         elif packet[1] == 1:
             # Valid music status from another selected mode is not confirmation.
             wrong = bytearray(MUSIC_STATUS[3:-1])
             wrong[5] = 0x30
-            await api._handle_notification(None, bytearray(build_packet(1, wrong)))
+            api._handle_notification(None, bytearray(build_packet(1, wrong)))
 
     client.write_gatt_char.side_effect = write
     with pytest.raises(ValueError, match="music|Music|readback|report"):
@@ -198,7 +198,7 @@ async def test_wrong_music_mode_readback_not_success_or_replayed(api, client):
 
 
 async def test_scene_speed_requires_query_reply_then_reads_back(api, client):
-    await api._handle_notification(None, bytearray(INFO_PACKET))
+    api._handle_notification(None, bytearray(INFO_PACKET))
     with pytest.raises(ValueError, match="speed|Speed|inspect|discover"):
         await api.set_native("scene_speed", {"speed": 70})
     client.write_gatt_char.assert_not_awaited()
@@ -209,12 +209,12 @@ async def test_scene_speed_requires_query_reply_then_reads_back(api, client):
         if packet[1] == 1:
             scene = bytearray(STATUS_PACKET[3:-1])
             scene[5] = 41
-            await api._handle_notification(None, bytearray(build_packet(1, scene)))
+            api._handle_notification(None, bytearray(build_packet(1, scene)))
         if packet[1] == 12:
             if packet[2]:
                 speed = packet[3]
             else:
-                await api._handle_notification(None, bytearray(build_packet(12, [speed])))
+                api._handle_notification(None, bytearray(build_packet(12, [speed])))
 
     client.write_gatt_char.side_effect = write
     original = asyncio.wait_for
@@ -237,8 +237,8 @@ async def test_scene_speed_requires_query_reply_then_reads_back(api, client):
 
 
 async def test_speed_ignores_unsolicited_reply_and_resets_at_disconnect(api, client):
-    await api._handle_notification(None, bytearray(INFO_PACKET))
-    await api._handle_notification(None, bytearray(build_packet(12, [50])))
+    api._handle_notification(None, bytearray(INFO_PACKET))
+    api._handle_notification(None, bytearray(build_packet(12, [50])))
     assert api.studio_snapshot["native"]["scene_speed_supported"] is False
     api._native_speed = 50
     assert api.studio_snapshot["native"]["music_supported"] is True
@@ -263,23 +263,23 @@ async def test_previous_connection_notification_cannot_grant_current_capability(
         old_callback = client.start_notify.await_args.args[1]
         await api._connect_once()
         current_callback = replacement.start_notify.await_args.args[1]
-    await old_callback(None, bytearray(INFO_PACKET))
+    old_callback(None, bytearray(INFO_PACKET))
     assert api._info_client is None
     assert api.studio_snapshot["native"]["music_supported"] is False
-    await current_callback(None, bytearray(INFO_PACKET))
+    current_callback(None, bytearray(INFO_PACKET))
     assert api._info_client is replacement
     assert api.studio_snapshot["native"]["music_supported"] is True
 
 
 async def test_malformed_music_report_never_confirms_selection(api, client):
-    await api._handle_notification(None, bytearray(INFO_PACKET))
-    await api._handle_notification(None, bytearray(build_packet(1, [0, 0, 0, 1, 3])))
+    api._handle_notification(None, bytearray(INFO_PACKET))
+    api._handle_notification(None, bytearray(build_packet(1, [0, 0, 0, 1, 3])))
     assert not api._status_event.is_set()
     assert api.studio_snapshot["reported"] is None
 
 
 async def test_scene_query_timeout_does_not_write_or_claim_support(api, client):
-    await api._handle_notification(None, bytearray(INFO_PACKET))
+    api._handle_notification(None, bytearray(INFO_PACKET))
     original = asyncio.wait_for
     with patch(
         "custom_components.ha_hello_fairy_ble.native.asyncio.wait_for",
@@ -294,11 +294,11 @@ async def test_scene_query_timeout_does_not_write_or_claim_support(api, client):
 
 
 async def test_native_readback_timeout_explains_single_attempt(api, client):
-    await api._handle_notification(None, bytearray(INFO_PACKET))
+    api._handle_notification(None, bytearray(INFO_PACKET))
 
     async def write(uuid, packet, response):
         if packet[1] == 3:
-            await api._handle_notification(None, bytearray(build_packet(3, [])))
+            api._handle_notification(None, bytearray(build_packet(3, [])))
         # ACK is delivered; fresh status intentionally never arrives.
 
     client.write_gatt_char.side_effect = write
@@ -344,7 +344,7 @@ async def test_bsl78a_441_music_without_tag_snapshot_and_action(api, client):
         packets.append(packet)
         reply = {1: MUSIC_STATUS, 3: build_packet(3, [])}.get(packet[1])
         if reply:
-            await api._handle_notification(None, bytearray(reply))
+            api._handle_notification(None, bytearray(reply))
 
     client.write_gatt_char.side_effect = write
     result = await api.set_native("music", MUSIC)

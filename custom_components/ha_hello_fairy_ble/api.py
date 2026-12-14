@@ -131,6 +131,8 @@ IN_STEP_LONG_PACKET = 100  # Picture packets: restart the shared timeline after 
 # group (HCI capture): group index 0 of 1, LED offset 0. A curtain left at index 1 of an
 # Extend group (LED offset 400) shows nothing of a 400-pixel DIY picture.
 GROUP_ALONE_PACKET = bytes.fromhex("aa200700010100000320f6")
+# Framed power-on packet used by the legacy DIY uploads before their D0 sequence.
+POWER_ON_PACKET = bytes.fromhex("aa 02 01 01 ae")
 _ACTIVITY_SEQ = itertools.count(1)
 
 
@@ -182,7 +184,7 @@ class HelloFairyConnectionPool:
     def _active_peers(self, requester: HelloFairyAPI) -> list[HelloFairyAPI]:
         return [
             peer
-            for peer in list(self._apis)
+            for peer in tuple(self._apis)
             if peer is not requester
             and (
                 peer in self._connecting
@@ -191,63 +193,83 @@ class HelloFairyConnectionPool:
             )
         ]
 
-    async def acquire_slot(self, requester: HelloFairyAPI, *, timeout: float = 20.0) -> None:
+    def _has_available_slot(self, requester: HelloFairyAPI) -> bool:
+        return len(self._active_peers(requester)) < self.max_connections
+
+    def _eviction_candidates(self, peers: Sequence[HelloFairyAPI]) -> list[HelloFairyAPI]:
+        return sorted(
+            (peer for peer in peers if peer not in self._connecting and peer.is_idle_for_eviction),
+            key=lambda peer: (peer._last_used, peer._last_used_seq),
+        )
+
+    async def _try_evict_peer(self, peer: HelloFairyAPI) -> bool:
+        try:
+            return await peer.disconnect_if_idle()
+        except (BleakError, TimeoutError) as err:
+            _LOGGER.debug("BLE slot eviction disconnect failed for %s: %s", peer.address, err)
+            return False
+
+    async def _evict_idle_peers(
+        self, requester: HelloFairyAPI, peers: Sequence[HelloFairyAPI]
+    ) -> tuple[bool, bool]:
+        """Evict idle peers if needed. Return (slot_acquired, evicted_any)."""
+        evicted = False
+        for peer in self._eviction_candidates(peers):
+            if await self._try_evict_peer(peer):
+                evicted = True
+                if self._has_available_slot(requester):
+                    await asyncio.sleep(SLOT_EVICTION_SETTLE_DELAY)
+                    self._connecting.add(requester)
+                    return True, True
+        if self._has_available_slot(requester):
+            if evicted:
+                await asyncio.sleep(SLOT_EVICTION_SETTLE_DELAY)
+            self._connecting.add(requester)
+            return True, evicted
+        return False, evicted
+
+    async def _wait_for_slot_or_expire(
+        self, deadline: float, peer_count: int, requester: HelloFairyAPI
+    ) -> bool:
+        """Wait briefly for a slot change. Return True when the deadline expired."""
+        remaining = deadline - asyncio.get_running_loop().time()
+        if remaining <= 0:
+            _LOGGER.debug(
+                "BLE slot wait timed out for %s with %d active peers; attempting connect anyway",
+                requester.address,
+                peer_count,
+            )
+            self._connecting.add(requester)
+            return True
+        try:
+            await asyncio.wait_for(self._changed.wait(), timeout=min(remaining, 1.0))
+        except TimeoutError:
+            pass
+        return False
+
+    async def _acquire_slot_pass(self, requester: HelloFairyAPI, deadline: float) -> bool:
+        """Run one slot-acquisition pass. Return True when requester holds a slot."""
+        # Clear before inspecting peers so concurrent releases are never missed.
+        self._changed.clear()
+        peers = self._active_peers(requester)
+        if len(peers) < self.max_connections:
+            self._connecting.add(requester)
+            return True
+        acquired, evicted = await self._evict_idle_peers(requester, peers)
+        if acquired:
+            return True
+        if evicted:
+            return False
+        return await self._wait_for_slot_or_expire(deadline, len(peers), requester)
+
+    async def acquire_slot(self, requester: HelloFairyAPI) -> None:
         """Ensure an active BLE slot is free, evicting the LRU idle peer when needed."""
         self.register(requester)
         async with self._slot_lock:
-            deadline = asyncio.get_running_loop().time() + timeout
+            deadline = asyncio.get_running_loop().time() + 20.0
             while True:
-                # Clear before inspecting peers so concurrent releases are never missed.
-                self._changed.clear()
-                peers = self._active_peers(requester)
-                if len(peers) < self.max_connections:
-                    self._connecting.add(requester)
+                if await self._acquire_slot_pass(requester, deadline):
                     return
-
-                candidates = sorted(
-                    (
-                        peer
-                        for peer in peers
-                        if peer not in self._connecting and peer.is_idle_for_eviction
-                    ),
-                    key=lambda peer: (peer._last_used, peer._last_used_seq),
-                )
-                evicted = False
-                for peer in candidates:
-                    try:
-                        if await peer.disconnect_if_idle():
-                            evicted = True
-                            if len(self._active_peers(requester)) < self.max_connections:
-                                await asyncio.sleep(SLOT_EVICTION_SETTLE_DELAY)
-                                self._connecting.add(requester)
-                                return
-                    except (BleakError, TimeoutError) as err:
-                        _LOGGER.debug(
-                            "BLE slot eviction disconnect failed for %s: %s", peer.address, err
-                        )
-
-                if len(self._active_peers(requester)) < self.max_connections:
-                    if evicted:
-                        await asyncio.sleep(SLOT_EVICTION_SETTLE_DELAY)
-                    self._connecting.add(requester)
-                    return
-                if evicted:
-                    continue
-
-                remaining = deadline - asyncio.get_running_loop().time()
-                if remaining <= 0:
-                    _LOGGER.debug(
-                        "BLE slot wait timed out for %s with %d active peers; attempting connect anyway",
-                        requester.address,
-                        len(peers),
-                    )
-                    self._connecting.add(requester)
-                    return
-
-                try:
-                    await asyncio.wait_for(self._changed.wait(), timeout=min(remaining, 1.0))
-                except TimeoutError:
-                    pass
 
     def release_connecting(self, requester: HelloFairyAPI) -> None:
         self._connecting.discard(requester)
@@ -328,7 +350,7 @@ class HelloFairyAPI(NativeControls):
         self.hsv: tuple[int, int, int] | None = None  # H(0-359), S(0-100), V(0-100)
         self.current_preset: int | None = None
         self.current_speed: int | None = None
-        self.mode: int | None = None  # 1=color, 2=preset, 3=music
+        self.mode: int | None = None  # Device mode: 1 is color, 2 is preset, 3 is music
         self.available_effects = list(EFFECT_PRESETS.keys())
         # Requested-only values for write-only curtain controls. They are never
         # presented as device-confirmed state.
@@ -503,6 +525,40 @@ class HelloFairyAPI(NativeControls):
             if self._connection_pool is not None:
                 self._connection_pool.notify_changed()
 
+    async def _attempt_connection(self, *, use_services_cache: bool) -> None:
+        if self._connection_pool is not None:
+            await self._connection_pool.acquire_slot(self)
+        try:
+            connect_timeout = (
+                CACHED_CONNECT_TIMEOUT if use_services_cache else UNCACHED_CONNECT_TIMEOUT
+            )
+            async with asyncio.timeout(connect_timeout):
+                await self._connect_once(use_services_cache=use_services_cache)
+        finally:
+            if self._connection_pool is not None:
+                self._connection_pool.release_connecting(self)
+
+    def _connect_failure_decision(self, err: BaseException, attempt: int) -> tuple[bool, bool, str]:
+        """Return (should_stop, recoverable, detail) for a failed connect attempt."""
+        recoverable = isinstance(err, TimeoutError) or isinstance(
+            err.__cause__, (BleakError, TimeoutError)
+        )
+        detail = str(err) or type(err).__name__
+        has_cleanup_pending = self._cleanup_pending is not None
+        has_client = self._client is not None
+        should_stop = not recoverable or has_cleanup_pending or has_client or attempt == 3
+        return should_stop, recoverable, detail
+
+    def _log_connect_stopped(self, attempt: int, detail: str) -> None:
+        _LOGGER.warning(
+            "%s connection setup stopped for %s after %d attempt(s); cleanup_pending=%s: %s",
+            PATCH_VERSION,
+            self.address,
+            attempt,
+            self._cleanup_pending is not None,
+            detail,
+        )
+
     async def _connect(self, *, use_services_cache: bool = True) -> None:
         """Retry setup only, before the caller can issue any device commands.
 
@@ -511,44 +567,20 @@ class HelloFairyAPI(NativeControls):
         """
         for attempt in range(1, 4):
             try:
-                if self._connection_pool is not None:
-                    await self._connection_pool.acquire_slot(self)
-                try:
-                    connect_timeout = (
-                        CACHED_CONNECT_TIMEOUT if use_services_cache else UNCACHED_CONNECT_TIMEOUT
-                    )
-                    async with asyncio.timeout(connect_timeout):
-                        await self._connect_once(use_services_cache=use_services_cache)
-                finally:
-                    if self._connection_pool is not None:
-                        self._connection_pool.release_connecting(self)
+                await self._attempt_connection(use_services_cache=use_services_cache)
             except (ConnectionError, TimeoutError) as err:
                 # _connect_once wraps BLE/timeout failures. Programming errors,
                 # failed teardown and cancellation must not be retried.
-                recoverable = isinstance(err, TimeoutError) or isinstance(
-                    err.__cause__, (BleakError, TimeoutError)
-                )
-                detail = str(err) or type(err).__name__
-                if (
-                    not recoverable
-                    or self._cleanup_pending is not None
-                    or self._client is not None
-                    or attempt == 3
-                ):
-                    _LOGGER.warning(
-                        "%s connection setup stopped for %s after %d attempt(s); "
-                        "cleanup_pending=%s: %s",
-                        PATCH_VERSION,
-                        self.address,
-                        attempt,
-                        self._cleanup_pending is not None,
-                        detail,
-                    )
-                    if recoverable and attempt == 3:
-                        raise ConnectionError(
-                            f"Hello Fairy connection setup failed after 3 attempts "
-                            f"at {self.address}: {detail}"
-                        ) from err
+                should_stop, recoverable, detail = self._connect_failure_decision(err, attempt)
+                is_final_failure = recoverable and attempt == 3
+                if is_final_failure:
+                    self._log_connect_stopped(attempt, detail)
+                    raise ConnectionError(
+                        f"Hello Fairy connection setup failed after 3 attempts "
+                        f"at {self.address}: {detail}"
+                    ) from err
+                if should_stop:
+                    self._log_connect_stopped(attempt, detail)
                     raise
                 delay = 2.0 * attempt
                 _LOGGER.debug(
@@ -571,10 +603,7 @@ class HelloFairyAPI(NativeControls):
                     )
                 return
 
-    async def _connect_once(self, *, use_services_cache: bool = True) -> None:
-        ble_device = self._refresh_ble_device()
-        if ble_device is None:
-            raise ConnectionError("Hello Fairy device has not been discovered yet")
+    async def _release_previous_connection(self) -> None:
         if self._client is not None or self._cleanup_pending is not None:
             try:
                 await self._disconnect_transport_locked()
@@ -583,64 +612,80 @@ class HelloFairyAPI(NativeControls):
                     f"Previous Hello Fairy connection at {self.address} could not be released; "
                     "no replacement connection or device commands attempted"
                 ) from err
+
+    def _reset_connection_verification_state(self) -> None:
         self._verified_diy_client = None
         self._verified_diy_source = None
         self._info_client = None
         self._probed_client = None
+
+    async def _establish_ble_connection(
+        self, ble_device: BLEDevice, *, use_services_cache: bool
+    ) -> None:
+        # Use bleak_retry_connector for robust connection handling
+        connect_kwargs: dict[str, Any] = {
+            "use_services_cache": use_services_cache,
+            "max_attempts": 1,
+        }
+        if self._ble_device_callback is not None:
+            connect_kwargs["ble_device_callback"] = self._ble_device_callback
+        self._client = await bleak_retry_connector.establish_connection(
+            BleakClient,
+            ble_device,
+            ble_device.address,
+            **connect_kwargs,
+        )
+
+    def _forward_notification(
+        self, subscribed_client: BleakClient, sender: BleakGATTCharacteristic, data: bytearray
+    ) -> None:
+        # A queued reply from a released link must never grant a
+        # capability or satisfy a waiter on its replacement connection.
+        if self._client is subscribed_client and subscribed_client.is_connected:
+            self._handle_notification(sender, data)
+
+    async def _subscribe_notifications(self) -> None:
+        subscribed_client = self._client
+        assert subscribed_client is not None
+
+        def notification(sender, data):
+            self._forward_notification(subscribed_client, sender, data)
+
+        await subscribed_client.start_notify(NOTIFY_CHARACTERISTIC_UUID, notification)
+
+    async def _cleanup_failed_setup(self, log_message: str) -> bool:
+        """Disconnect the just-established client after a setup failure."""
+        if self._client is None:
+            return False
+        try:
+            await self._disconnect_transport_locked()
+        except Exception:
+            _LOGGER.warning(log_message, PATCH_VERSION, self.address, exc_info=True)
+            return True
+        return False
+
+    async def _connect_once(self, *, use_services_cache: bool = True) -> None:
+        ble_device = self._refresh_ble_device()
+        if ble_device is None:
+            raise ConnectionError("Hello Fairy device has not been discovered yet")
+        await self._release_previous_connection()
+        self._reset_connection_verification_state()
         stage = "BLE connect"
         try:
-            # Use bleak_retry_connector for robust connection handling
-            connect_kwargs: dict[str, Any] = {
-                "use_services_cache": use_services_cache,
-                "max_attempts": 1,
-            }
-            if self._ble_device_callback is not None:
-                connect_kwargs["ble_device_callback"] = self._ble_device_callback
-            self._client = await bleak_retry_connector.establish_connection(
-                BleakClient,
-                ble_device,
-                ble_device.address,
-                **connect_kwargs,
-            )
+            await self._establish_ble_connection(ble_device, use_services_cache=use_services_cache)
             # Start notifications for status updates
             stage = "notification subscription"
-            subscribed_client = self._client
-
-            async def notification(sender, data):
-                # A queued reply from a released link must never grant a
-                # capability or satisfy a waiter on its replacement connection.
-                if self._client is subscribed_client and subscribed_client.is_connected:
-                    await self._handle_notification(sender, data)
-
-            await subscribed_client.start_notify(NOTIFY_CHARACTERISTIC_UUID, notification)
+            await self._subscribe_notifications()
             self._touch_used()
             if not self._command_lock.locked():
                 self._schedule_idle_disconnect()
         except asyncio.CancelledError:
-            if self._client is not None:
-                try:
-                    await self._disconnect_transport_locked()
-                except Exception:
-                    _LOGGER.warning(
-                        "%s cancelled setup cleanup failed for %s",
-                        PATCH_VERSION,
-                        self.address,
-                        exc_info=True,
-                    )
+            await self._cleanup_failed_setup("%s cancelled setup cleanup failed for %s")
             raise
         except Exception as err:
-            cleanup_failed = False
-            if self._client is not None:
-                try:
-                    await self._disconnect_transport_locked()
-                except Exception:
-                    cleanup_failed = True
-                    _LOGGER.warning(
-                        "%s failed setup cleanup remains pending for %s",
-                        PATCH_VERSION,
-                        self.address,
-                        exc_info=True,
-                    )
+            cleanup_failed = await self._cleanup_failed_setup(
+                "%s failed setup cleanup remains pending for %s"
+            )
             _LOGGER.debug(
                 "%s connection failed at %s for %s; no image packets sent; cleanup_pending=%s",
                 PATCH_VERSION,
@@ -650,10 +695,10 @@ class HelloFairyAPI(NativeControls):
             )
             if isinstance(err, (BleakError, TimeoutError)):
                 detail = str(err) or type(err).__name__
+                suffix = "; connection cleanup remains pending" if cleanup_failed else ""
                 raise ConnectionError(
                     f"Failed to connect to Hello Fairy device at {self.address} "
-                    f"during {stage}: {detail}"
-                    + ("; connection cleanup remains pending" if cleanup_failed else "")
+                    f"during {stage}: {detail}{suffix}"
                 ) from err
             raise
 
@@ -748,38 +793,16 @@ class HelloFairyAPI(NativeControls):
             packet = frame_curtain(command, bsl78a=True)
             await self._write_packet_locked(packet, expect_ack=expect_ack)
 
-    async def _handle_notification(self, characteristic: BleakGATTCharacteristic, data: bytearray):
-        """Handle notifications from Hello Fairy device."""
+    def _handle_notification(
+        self, _characteristic: BleakGATTCharacteristic, data: bytearray
+    ) -> None:
+        """Handle notifications from Hello Fairy device (synchronous Bleak callback)."""
         _LOGGER.debug("Received notification: %s", bytes(data).hex(" "))
-
-        if len(data) == 4 and (
-            data[0] == CMD_PREFIX and data[2] == 0 and data[3] == self._calculate_checksum(data[:3])
-        ):
-            # Existing controllers ACK power as AA 02 00 AC and color/preset as
-            # AA 03 00 AD. Only satisfy the waiter when the ACK command matches,
-            # so a delayed DIY notification cannot release an unrelated command.
-            ack_cmd = data[1]
-            _LOGGER.debug("Received ACK for command 0x%02x", ack_cmd)
-            if self._expected_ack_cmd is None or ack_cmd == self._expected_ack_cmd:
-                self._ack_event.set()
-            self._update_callback()
+        if self._handle_ack(data):
             return
-
         raw = bytes(data)
-        if len(raw) == 5:
-            flip_state = decode_control_reply(raw, 0xE0)
-            if flip_state is not None:
-                self.flip_enabled = flip_state
-                self._flip_event.set()
-                self._update_callback()
-                return
-            remote_state = decode_control_reply(raw, 0x0F)
-            if remote_state is not None:
-                self.remote_enabled = remote_state
-                self._remote_event.set()
-                self._update_callback()
-                return
-
+        if self._handle_control_reply(raw):
+            return
         if self._handle_native_notification(raw):
             return
         speed = decode_scene_speed(raw)
@@ -787,18 +810,60 @@ class HelloFairyAPI(NativeControls):
             self.current_speed = speed
             self._update_callback()
             return
-        info = decode_device_info(raw)
-        if info is not None:
-            if self._native_client is not self._client:
-                self._reset_native_session()
-                self._native_client = self._client
-            self._device_info = info
-            self._native_extensions = decode_extensions(raw)
-            self._info_client = self._client
-            self._info_event.set()
-            if self._device_info_callback is not None:
-                self._device_info_callback(dict(info))
+        if self._handle_info_notification(raw):
             return
+        self._handle_status_report(raw)
+
+    def _handle_ack(self, data: bytearray) -> bool:
+        if len(data) != 4:
+            return False
+        if data[0] != CMD_PREFIX or data[2] != 0:
+            return False
+        if data[3] != self._calculate_checksum(data[:3]):
+            return False
+        # Existing controllers ACK power as AA 02 00 AC and color/preset as
+        # AA 03 00 AD. Only satisfy the waiter when the ACK command matches,
+        # so a delayed DIY notification cannot release an unrelated command.
+        ack_cmd = data[1]
+        _LOGGER.debug("Received ACK for command 0x%02x", ack_cmd)
+        if self._expected_ack_cmd is None or ack_cmd == self._expected_ack_cmd:
+            self._ack_event.set()
+        self._update_callback()
+        return True
+
+    def _handle_control_reply(self, raw: bytes) -> bool:
+        if len(raw) != 5:
+            return False
+        flip_state = decode_control_reply(raw, 0xE0)
+        if flip_state is not None:
+            self.flip_enabled = flip_state
+            self._flip_event.set()
+            self._update_callback()
+            return True
+        remote_state = decode_control_reply(raw, 0x0F)
+        if remote_state is not None:
+            self.remote_enabled = remote_state
+            self._remote_event.set()
+            self._update_callback()
+            return True
+        return False
+
+    def _handle_info_notification(self, raw: bytes) -> bool:
+        info = decode_device_info(raw)
+        if info is None:
+            return False
+        if self._native_client is not self._client:
+            self._reset_native_session()
+            self._native_client = self._client
+        self._device_info = info
+        self._native_extensions = decode_extensions(raw)
+        self._info_client = self._client
+        self._info_event.set()
+        if self._device_info_callback is not None:
+            self._device_info_callback(dict(info))
+        return True
+
+    def _classify_report_units(self) -> tuple[bool, bool]:
         info = self._device_info or {}
         curtain_units = self._info_client is self._client and (
             info.get("led_count"),
@@ -807,24 +872,9 @@ class HelloFairyAPI(NativeControls):
             info.get("diy_type"),
         ) == (400, 20, 20, 3)
         string_units = self._info_client is self._client and is_string_profile(info)
-        # Preserve legacy device scaling unless this exact link reported the
-        # known curtain profile or a single-row DIY type 1 string. Both report
-        # scene brightness in percent. Studio and the HA entity share this decoder.
-        report = decode_status(raw, scene_divisor=1 if curtain_units or string_units else 10)
-        if report is None:
-            return
-        music = decode_music_status(raw)
-        if report.get("mode") == 3 and curtain_units and music is None:
-            return
-        if music is not None:
-            report.update(music)
-        report["received_at"] = dt_util.utcnow().isoformat()
-        self._reported_status = report
-        self._status_event.set()
-        self.state = report["power"]
-        self.mode = report["mode"]
-        if "brightness_percent" in report:
-            self.brightness = round(report["brightness_percent"])
+        return curtain_units, string_units
+
+    def _apply_reported_mode(self, report: dict, curtain_units: bool) -> None:
         # Parse mode and color/preset data
         if self.mode == MODE_COLOR and "hue" in report:  # HSV color mode
             h, saturation, value = (
@@ -853,6 +903,28 @@ class HelloFairyAPI(NativeControls):
         if self.mode != MODE_PRESET or self.current_preset != STORED_PICTURE_SCENE:
             # Remote, app or preset replaced the DIY picture HA uploaded.
             self._release_string_pattern()
+
+    def _handle_status_report(self, raw: bytes) -> None:
+        curtain_units, string_units = self._classify_report_units()
+        # Preserve legacy device scaling unless this exact link reported the
+        # known curtain profile or a single-row DIY type 1 string. Both report
+        # scene brightness in percent. Studio and the HA entity share this decoder.
+        report = decode_status(raw, scene_divisor=1 if curtain_units or string_units else 10)
+        if report is None:
+            return
+        music = decode_music_status(raw)
+        if report.get("mode") == 3 and curtain_units and music is None:
+            return
+        if music is not None:
+            report.update(music)
+        report["received_at"] = dt_util.utcnow().isoformat()
+        self._reported_status = report
+        self._status_event.set()
+        self.state = report["power"]
+        self.mode = report["mode"]
+        if "brightness_percent" in report:
+            self.brightness = round(report["brightness_percent"])
+        self._apply_reported_mode(report, curtain_units)
         self._update_callback()
 
     def reset_reported_status(self) -> None:
@@ -943,10 +1015,12 @@ class HelloFairyAPI(NativeControls):
         s_pct = int(s * 100)
         if brightness is not None:
             v_pct = brightness
+        elif v > 0:
+            v_pct = int(v * 100)
+        elif self.brightness is not None:
+            v_pct = self.brightness
         else:
-            v_pct = (
-                int(v * 100) if v > 0 else (self.brightness if self.brightness is not None else 50)
-            )  # Maintain brightness
+            v_pct = 50  # Maintain brightness
         await self.set_color_hsv(h_deg, s_pct, v_pct)
 
     async def set_brightness(self, brightness: int):
@@ -1011,11 +1085,12 @@ class HelloFairyAPI(NativeControls):
             await asyncio.sleep(0.1)
 
         preset = max(1, min(MAX_PRESET, preset))
-        target_brightness = (
-            max(0, min(100, brightness))
-            if brightness is not None
-            else (self.brightness if self.brightness is not None else 50)
-        )
+        if brightness is not None:
+            target_brightness = max(0, min(100, brightness))
+        elif self.brightness is not None:
+            target_brightness = self.brightness
+        else:
+            target_brightness = 50
 
         command = [
             CMD_PREFIX,
@@ -1507,7 +1582,7 @@ class HelloFairyAPI(NativeControls):
         stage = "power"
         try:
             if not self.state:
-                await self._write_packet_locked(bytes.fromhex("aa 02 01 01 ae"), expect_ack=True)
+                await self._write_packet_locked(POWER_ON_PACKET, expect_ack=True)
                 self.state = True
                 await asyncio.sleep(0.1)
             stage = "D0(03)/D0(00)"
@@ -1573,9 +1648,7 @@ class HelloFairyAPI(NativeControls):
             stage = "power"
             try:
                 if not self.state:
-                    await self._write_packet_locked(
-                        bytes.fromhex("aa 02 01 01 ae"), expect_ack=True
-                    )
+                    await self._write_packet_locked(POWER_ON_PACKET, expect_ack=True)
                     self.state = True
                     await asyncio.sleep(0.1)
                 for stage, packet, delay in sequence:
@@ -1625,9 +1698,7 @@ class HelloFairyAPI(NativeControls):
     async def set_pixel_rgb(self, x: int, y: int, r: int, g: int, b: int) -> None:
         await self.set_pixel(x, y, rgb_to_pixel_byte(r, g, b))
 
-    async def set_pixels(
-        self, updates: Sequence[tuple[int, int, int]], *, enter_draw_mode: bool = True
-    ) -> None:
+    async def set_pixels(self, updates: Sequence[tuple[int, int, int]]) -> None:
         """Serialize frame edits and only commit the local frame after transfer."""
         checked = []
         for x, y, color in updates:
@@ -1897,8 +1968,96 @@ async def _write_in_step(
         except BaseExceptionGroup as err:
             # Prefer the transport error over a sibling task's cancellation.
             errors = [e for e in err.exceptions if not isinstance(e, asyncio.CancelledError)]
-            raise (errors or err.exceptions)[0] from None
+            chosen_error = errors or err.exceptions
+            raise chosen_error[0] from None
         await asyncio.sleep(chunk[-1][0][2])
+
+
+def _validate_in_step_apis(
+    apis: Sequence[HelloFairyAPI], frames: Sequence[Sequence[Sequence[int]]]
+) -> None:
+    if len(apis) < 2 or len(apis) != len(frames):
+        raise InStepUploadUnavailable("in-step upload needs one picture pair per curtain (2+)")
+    if len({id(api) for api in apis}) != len(apis):
+        raise InStepUploadUnavailable("the same curtain is listed more than once")
+    pool = apis[0]._connection_pool
+    if pool is not None and len(apis) > pool.max_connections:
+        raise InStepUploadUnavailable(
+            f"{len(apis)} curtains exceed {pool.max_connections} shared BLE connection slots"
+        )
+
+
+def _in_step_native_offset() -> int:
+    try:
+        return HelloFairyAPI._native_offset()
+    except ValueError as err:
+        raise InStepUploadUnavailable(str(err)) from err
+
+
+async def _lock_in_step_apis(
+    apis: Sequence[HelloFairyAPI], stack: contextlib.AsyncExitStack
+) -> None:
+    # Same lock order for every caller, so concurrent uploads cannot deadlock.
+    for api in sorted(apis, key=lambda a: (a.address or "", id(a))):
+        await stack.enter_async_context(api._command_lock)
+
+
+async def _prepare_in_step_apis(apis: Sequence[HelloFairyAPI]) -> None:
+    results = await asyncio.gather(
+        *(api._prepare_diy_locked() for api in apis), return_exceptions=True
+    )
+    for result in results:
+        if isinstance(result, asyncio.CancelledError):
+            raise result
+    failures = [result for result in results if isinstance(result, BaseException)]
+    if failures:
+        raise InStepUploadUnavailable(str(failures[0])) from failures[0]
+    for api in apis:
+        api._diy_transfer_client = api._client
+
+
+async def _power_on_in_step_apis(apis: Sequence[HelloFairyAPI]) -> None:
+    for api in apis:
+        if not api.state:
+            await api._write_packet_locked(POWER_ON_PACKET, expect_ack=True)
+            api.state = True
+            await asyncio.sleep(0.1)
+
+
+def _clear_in_step_verified_clients(apis: Sequence[HelloFairyAPI]) -> None:
+    for api in apis:
+        api._verified_diy_client = None
+        api._verified_diy_source = None
+
+
+def _clear_in_step_transfer_clients(apis: Sequence[HelloFairyAPI]) -> None:
+    for api in apis:
+        api._diy_transfer_client = None
+        api._in_draw_mode = False
+
+
+def _record_in_step_uploads(
+    apis: Sequence[HelloFairyAPI],
+    frames: Sequence[Sequence[Sequence[int]]],
+    playback: tuple[str, str, int, int],
+    sent_at: str,
+) -> None:
+    kind, movement, speed, brightness = playback
+    for api, pair in zip(apis, frames, strict=True):
+        api._last_upload = {
+            "kind": "animation",
+            "frames": [list(frame) for frame in pair],
+            "sent_at": sent_at,
+            "source": "last_upload",
+        }
+        api._last_playback = {
+            "kind": kind,
+            "movement": movement,
+            "speed": speed,
+            "brightness": brightness,
+            "sent_at": sent_at,
+            "source": "last_command",
+        }
 
 
 async def set_two_picture_animations_in_step(
@@ -1920,54 +2079,24 @@ async def set_two_picture_animations_in_step(
     prepared at once. As with set_two_picture_animation, nothing is replayed after writes
     have started.
     """
-    if len(apis) < 2 or len(apis) != len(frames):
-        raise InStepUploadUnavailable("in-step upload needs one picture pair per curtain (2+)")
-    if len({id(api) for api in apis}) != len(apis):
-        raise InStepUploadUnavailable("the same curtain is listed more than once")
-    pool = apis[0]._connection_pool
-    if pool is not None and len(apis) > pool.max_connections:
-        raise InStepUploadUnavailable(
-            f"{len(apis)} curtains exceed {pool.max_connections} shared BLE connection slots"
-        )
-    try:
-        offset = HelloFairyAPI._native_offset()
-    except ValueError as err:
-        raise InStepUploadUnavailable(str(err)) from err
-    kind, movement, speed, brightness = playback
-    frames = [tuple(tuple(frame) for frame in pair) for pair in frames]
-    sequences = [_in_step_sequence(pair, playback) for pair in frames]  # Validate first.
+    _validate_in_step_apis(apis, frames)
+    offset = _in_step_native_offset()
+    normalized_frames = [tuple(tuple(frame) for frame in pair) for pair in frames]
+    sequences = [_in_step_sequence(pair, playback) for pair in normalized_frames]
     addresses = [api.address for api in apis]
     async with contextlib.AsyncExitStack() as stack:
-        # Same lock order for every caller, so concurrent uploads cannot deadlock.
-        for api in sorted(apis, key=lambda a: (a.address or "", id(a))):
-            await stack.enter_async_context(api._command_lock)
-        results = await asyncio.gather(
-            *(api._prepare_diy_locked() for api in apis), return_exceptions=True
-        )
-        for result in results:
-            if isinstance(result, asyncio.CancelledError):
-                raise result
-        failures = [result for result in results if isinstance(result, BaseException)]
-        if failures:
-            raise InStepUploadUnavailable(str(failures[0])) from failures[0]
-        for api in apis:
-            api._diy_transfer_client = api._client
+        await _lock_in_step_apis(apis, stack)
+        await _prepare_in_step_apis(apis)
         stage = "power"
         try:
-            for api in apis:
-                if not api.state:
-                    await api._write_packet_locked(bytes.fromhex("aa 02 01 01 ae"), expect_ack=True)
-                    api.state = True
-                    await asyncio.sleep(0.1)
+            await _power_on_in_step_apis(apis)
             stage = "in-step transfer"
             clock = build_clock_sync(int(dt_util.utcnow().timestamp()), offset)
             await _write_in_step(
                 apis, [[("clock", clock, IN_STEP_DELAY), *sequence] for sequence in sequences]
             )
         except BaseException:
-            for api in apis:
-                api._verified_diy_client = None
-                api._verified_diy_source = None
+            _clear_in_step_verified_clients(apis)
             _LOGGER.warning(
                 "%s in-step upload aborted at %s for %s; no replay or playback recovery",
                 PATCH_VERSION,
@@ -1976,25 +2105,8 @@ async def set_two_picture_animations_in_step(
             )
             raise
         finally:
-            for api in apis:
-                api._diy_transfer_client = None
-                api._in_draw_mode = False
-        sent_at = dt_util.utcnow().isoformat()
-        for api, pair in zip(apis, frames, strict=True):
-            api._last_upload = {
-                "kind": "animation",
-                "frames": [list(frame) for frame in pair],
-                "sent_at": sent_at,
-                "source": "last_upload",
-            }
-            api._last_playback = {
-                "kind": kind,
-                "movement": movement,
-                "speed": speed,
-                "brightness": brightness,
-                "sent_at": sent_at,
-                "source": "last_command",
-            }
+            _clear_in_step_transfer_clients(apis)
+        _record_in_step_uploads(apis, normalized_frames, playback, dt_util.utcnow().isoformat())
     _LOGGER.debug(
         "%s in-step two-picture upload transmitted for %s (clock %s)",
         PATCH_VERSION,

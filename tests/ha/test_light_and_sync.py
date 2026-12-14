@@ -1,6 +1,7 @@
 """Regression tests for standard light controls and explicit status sync (2.1.0)."""
 
 import asyncio
+import logging
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -350,18 +351,18 @@ async def test_coordinator_set_speed_and_native_sync_push_data(hass):
         async def write(uuid, packet, response):
             nonlocal speed
             if packet[:3] == b"\xaa\x00\x00":
-                await coordinator._api._handle_notification(None, bytearray(INFO_PACKET))
+                coordinator._api._handle_notification(None, bytearray(INFO_PACKET))
             elif packet[:3] == b"\xaa\x01\x00":
                 scene = bytearray(STATUS_PACKET[3:-1])
                 scene[5] = 41
-                await coordinator._api._handle_notification(None, bytearray(build_packet(1, scene)))
+                coordinator._api._handle_notification(None, bytearray(build_packet(1, scene)))
             elif packet[1] == 2:
-                await coordinator._api._handle_notification(None, bytearray([170, 2, 0, 172]))
+                coordinator._api._handle_notification(None, bytearray([170, 2, 0, 172]))
             elif packet[1] == 0x0C:
                 if packet[2]:
                     speed = packet[3]
                 else:
-                    await coordinator._api._handle_notification(
+                    coordinator._api._handle_notification(
                         None, bytearray(build_packet(0x0C, [speed]))
                     )
 
@@ -493,3 +494,35 @@ async def test_preset_number_max_130_and_restore_entity(hass):
     coordinator.data.mode = 1
     coordinator.data.current_preset = None
     assert preset_entity.native_value is None
+
+
+async def test_preset_and_speed_setter_failures_log_exception_and_reraise(hass, caplog):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"address": ADDRESS, "name": "Test Curtain"},
+        state=ConfigEntryState.SETUP_IN_PROGRESS,
+    )
+    entry.add_to_hass(hass)
+    coordinator = _make_light_coordinator(hass)
+    coordinator.async_add_listener = Mock(return_value=lambda: None)
+    coordinator.set_preset = AsyncMock(side_effect=RuntimeError("preset boom"))
+    coordinator.set_speed = AsyncMock(side_effect=RuntimeError("speed boom"))
+    entry.runtime_data = integration.RuntimeData(coordinator, Mock())
+
+    added = []
+    await number_async_setup_entry(hass, entry, added.extend)
+    preset_entity = next(e for e in added if isinstance(e, HelloFairyPresetNumber))
+    speed_entity = next(e for e in added if isinstance(e, HelloFairySpeedNumber))
+    preset_entity.hass = hass
+    speed_entity.hass = hass
+
+    logger = "custom_components.ha_hello_fairy_ble.number"
+    with caplog.at_level(logging.ERROR, logger=logger):
+        with pytest.raises(RuntimeError, match="preset boom"):
+            await preset_entity.async_set_native_value(5)
+        with pytest.raises(RuntimeError, match="speed boom"):
+            await speed_entity.async_set_native_value(5)
+
+    assert "Failed to set preset to 5" in caplog.text
+    assert "Failed to set speed to 5" in caplog.text
+    assert sum(1 for record in caplog.records if record.exc_info is not None) == 2

@@ -64,8 +64,6 @@ DELAY_SETTLE = 1.20
 DELAY_COMMIT = 0.02
 DELAY_SHOW = 0.20
 
-_TOKEN = re.compile(r"^(?P<color>[^*]+?)\s*(?:\*\s*(?P<count>\d+))?$")
-
 
 def is_string_profile(info: dict | None) -> bool:
     """True for a device-reported single-row DIY type 1 light (e.g. M4, 50 LEDs)."""
@@ -194,6 +192,40 @@ def parse_color(
     return rgb_to_pixel_byte(*rgb)
 
 
+def _parse_token(
+    item: object,
+    name_to_rgb: Callable[[str], tuple[int, int, int]] | None = None,
+    running_total: int = 0,
+) -> tuple[int, int]:
+    """One colour item -> (pixel byte, count); `running_total` is LEDs already used.
+
+    String items use the `colour*N` grammar, with whitespace around the
+    colour, `*` and count ignored. Splitting on the single `*` (instead of a
+    regex) keeps empty colours, `red**3` and non-digit counts as errors. The
+    running-total check runs before the colour lookup, as in parse_tokens.
+    """
+    if isinstance(item, str):
+        parts = item.split("*")
+        if len(parts) > 2:
+            raise ValueError(f"cannot read colour {item!r}")
+        color = parts[0].strip()
+        if not color:
+            raise ValueError(f"cannot read colour {item!r}")
+        count = 1
+        if len(parts) == 2:
+            count_text = parts[1].strip()
+            # isdecimal matches the old \d+ (isdigit would accept superscripts).
+            if not count_text.isdecimal():
+                raise ValueError(f"cannot read colour {item!r}")
+            count = int(count_text)
+    else:
+        color = item
+        count = 1
+    if count < 1 or running_total + count > MAX_STRING_LEDS:
+        raise ValueError(f"a pattern is limited to {MAX_STRING_LEDS} LEDs in total")
+    return parse_color(color, name_to_rgb), count
+
+
 def parse_tokens(
     colors: str | Iterable[object],
     name_to_rgb: Callable[[str], tuple[int, int, int]] | None = None,
@@ -216,18 +248,9 @@ def parse_tokens(
     tokens: list[tuple[int, int]] = []
     total = 0
     for item in items:
-        count = 1
-        if isinstance(item, str):
-            match = _TOKEN.match(item.strip())
-            if not match:
-                raise ValueError(f"cannot read colour {item!r}")
-            if match["count"] is not None:
-                count = int(match["count"])
-            item = match["color"]
+        pixel, count = _parse_token(item, name_to_rgb, total)
         total += count
-        if count < 1 or total > MAX_STRING_LEDS:
-            raise ValueError(f"a pattern is limited to {MAX_STRING_LEDS} LEDs in total")
-        tokens.append((parse_color(item, name_to_rgb), count))
+        tokens.append((pixel, count))
     return tokens
 
 
