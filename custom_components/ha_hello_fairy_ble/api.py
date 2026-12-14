@@ -19,11 +19,13 @@ import colorsys
 import contextlib
 import copy
 import itertools
+import json
 import logging
 import time
 import weakref
 from collections.abc import Callable, Sequence
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import bleak_retry_connector
@@ -105,7 +107,14 @@ from .string_protocol import (
 
 _LOGGER = logging.getLogger(__name__)
 
-PATCH_VERSION = "2026.12.1"
+
+def _manifest_version() -> str:
+    """Release version from manifest.json, its single source of truth."""
+    manifest = Path(__file__).with_name("manifest.json")
+    return str(json.loads(manifest.read_text(encoding="utf-8"))["version"])
+
+
+PATCH_VERSION = _manifest_version()
 PIXEL_WRITE_DELAY = 0.30  # Capture: successive DA writes 298..309 ms apart.
 DRAW_MODE_SETTLE_DELAY = 0.25  # Capture: D0(00) to first DA = 250.990 ms.
 CACHE_REFRESH_SETTLE_DELAY = 1.5  # Allow peripheral/proxy to resume advertising after disconnect.
