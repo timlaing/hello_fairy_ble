@@ -2,6 +2,25 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
+## 2026.12.2
+
+- Bump ruff from 0.15.14 to 0.17.6 (#15) and from 0.17.6 to 0.17.7 (#30).
+- Drop the SonarCloud coverage badge (no coverage report is uploaded) (#21).
+- Read each light's state in the background after startup (#25).
+- ci: measure test coverage and upload the XML report (#26).
+- Only read back flip and remote state on the captured curtain profile (#27).
+- Enable device-microphone music mode on BSL78A firmware 4.4.1 (#28).
+- Apply the pyicloud badge style to the README (#29).
+- Fix misc Sonar findings: exception logging, redundant TimeoutError, sync native setup (#31).
+- Reduce light and config-flow complexity for Sonar (#32).
+- Fix simple Sonar findings in api.py (#33).
+- Reduce `set_native` to cut Sonar cognitive complexity (#34).
+- Reduce Sonar complexity in the protocol helpers (#35).
+- Decompose `async_setup` service handlers for Sonar complexity (#36).
+- Reduce `api.py` cognitive complexity (#37).
+- Single-source dev dependencies in `requirements-dev.txt` and isolate prek hooks (#38).
+- Derive `PATCH_VERSION` from `manifest.json` (#40).
+
 ## 2026.12.1
 
 - Rewrite the README in the ha_tuya_ble style, move the curtain details to `docs/CURTAIN_CONTROLS.md`, drop the repository image, and remove the unused JavaScript CodeQL language (#8).
