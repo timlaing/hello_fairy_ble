@@ -2,6 +2,10 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
+## 2026.12.3
+
+- Remove “bluetooth” from the HACS and integration names for clarity.
+
 ## 2026.12.2
 
 - Bump ruff from 0.15.14 to 0.17.6 (#15) and from 0.17.6 to 0.17.7 (#30).
