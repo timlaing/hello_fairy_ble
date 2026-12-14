@@ -829,7 +829,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         DOMAIN, "set_diy_playback", handle_diy_playback, schema=PLAYBACK_SCHEMA
     )
 
-    await async_setup_native(hass)
+    async_setup_native(hass)
     return True
 
 

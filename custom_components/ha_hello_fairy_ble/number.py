@@ -149,8 +149,8 @@ class HelloFairyPresetNumber(CoordinatorEntity[HelloFairyCoordinator], RestoreEn
         try:
             await self.coordinator.set_preset(preset_num)
             self._restored_preset = None
-        except Exception as err:
-            _LOGGER.error("Failed to set preset to %d: %s", preset_num, err)
+        except Exception:
+            _LOGGER.exception("Failed to set preset to %d", preset_num)
             raise
 
     @callback
@@ -523,8 +523,8 @@ class HelloFairySpeedNumber(CoordinatorEntity[HelloFairyCoordinator], NumberEnti
         try:
             await self.coordinator.set_speed(speed_num)
             await self.coordinator.async_request_refresh()
-        except Exception as err:
-            _LOGGER.error("Failed to set speed to %d: %s", speed_num, err)
+        except Exception:
+            _LOGGER.exception("Failed to set speed to %d", speed_num)
             raise
 
     @callback
