@@ -60,7 +60,7 @@ Run these before opening a pull request:
 .venv/bin/python -m pytest tests -q
 ```
 
-Or run all configured hooks through prek (install uv first, e.g. `brew install uv`; the pytest hook runs as `uv run --with .[dev] …`, in an ephemeral uv environment resolved from `requirements-dev.txt` via the dynamic link in `pyproject.toml`, while ruff and yamllint use their upstream hook repos):
+Or run all configured hooks through prek (ruff and yamllint use their upstream hook repos; the pytest hook runs `uv run --active --with .[dev] pytest` inside its isolated prek python environment, resolved from `requirements-dev.txt` via the dynamic link in `pyproject.toml`):
 
 ```sh
 .venv/bin/prek run --all-files

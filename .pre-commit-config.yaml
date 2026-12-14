@@ -1,6 +1,9 @@
 # See https://pre-commit.com for more information
 # See https://pre-commit.com/hooks.html for more hooks
 
+default_language_version:
+  python: "3.14"
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -33,24 +36,31 @@ repos:
       - id: yamllint
   - repo: local
     hooks:
-      # The pytest hook runs through uv's ephemeral --with environment for
-      # isolation. The only spec is .[dev], whose contents pyproject.toml
-      # loads dynamically from requirements-dev.txt -- the single
-      # hand-maintained list. (--no-sync leaves the pip-managed .venv
-      # untouched; prek installs additional_dependencies from a temp dir,
-      # where ".[dev]" cannot resolve the local project.)
       - id: check-action-refs
         name: Check action references
         language: system
         entry: python3 scripts/check_action_refs.py
         files: ^\.github/workflows/.*\.ya?ml$
         pass_filenames: false
+      # Isolated prek python env carrying uv; `uv run --active` bases the
+      # ephemeral --with overlay on that env (never the project .venv),
+      # and {config_dir}[dev] resolves the dev extra that pyproject.toml
+      # loads dynamically from requirements-dev.txt -- the single
+      # hand-maintained dependency list. (".[dev]" cannot be used as an
+      # additional_dependency: prek installs those from a temp dir.)
       - id: pytest
         name: PyTest
-        entry: uv run --no-sync --with ".[dev]" pytest
-        language: system
+        entry: uv
+        language: python
         args:
+          - run
+          - --active
+          - --with
+          - "{config_dir}[dev]"
+          - pytest
           - tests
           - -q
         stages: [manual]
         pass_filenames: false
+        additional_dependencies:
+          - uv
