@@ -382,7 +382,9 @@ def _service_handler(handler):
     return wrapped
 
 
-async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+async def async_setup(  # NOSONAR - HA contract requires async
+    hass: HomeAssistant, config: dict
+) -> bool:
     """Set up domain-level DIY services."""
 
     @_service_handler
@@ -829,7 +831,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         DOMAIN, "set_diy_playback", handle_diy_playback, schema=PLAYBACK_SCHEMA
     )
 
-    await async_setup_native(hass)
+    async_setup_native(hass)
     return True
 
 

@@ -123,70 +123,89 @@ class HelloFairyLight(CoordinatorEntity[HelloFairyCoordinator], LightEntity):
 
     async def async_turn_on(self, **kwargs):
         """Turn device on."""
-        data = getattr(self.coordinator, "data", None)
         brightness_100 = (
             brightness_scale(kwargs.get(ATTR_BRIGHTNESS, 255), 0, 255, 0, 100)
             if ATTR_BRIGHTNESS in kwargs
             else None
         )
 
-        saved = getattr(self.coordinator, "saved_patterns", {})
-        if ATTR_EFFECT in kwargs and kwargs[ATTR_EFFECT] in saved:
-            try:
-                await self.coordinator.apply_saved_pattern(
-                    kwargs[ATTR_EFFECT], brightness=brightness_100
-                )
-            except ValueError as err:
-                raise ServiceValidationError(str(err)) from err
-            except (ConnectionError, TimeoutError, RuntimeError, BleakError) as err:
-                raise HomeAssistantError(str(err)) from err
-        elif ATTR_EFFECT in kwargs:
-            effect_name = kwargs[ATTR_EFFECT]
-            if effect_name not in EFFECT_PRESETS:
-                await self.coordinator.set_power(True)
-            await self.coordinator.set_effect(effect_name, brightness=brightness_100)
+        if ATTR_EFFECT in kwargs:
+            saved = getattr(self.coordinator, "saved_patterns", {})
+            await self._apply_effect(kwargs[ATTR_EFFECT], brightness_100, saved)
         elif ATTR_HS_COLOR in kwargs:
-            hue, saturation = kwargs[ATTR_HS_COLOR]
-            hue, saturation = int(hue), int(saturation)
-            state = ensure_group_state(self.hass, self.coordinator.config_entry.entry_id)
-            if state["mode"] == "Sound":
-                await self.coordinator.set_curtain_music(
-                    state["music_style"],
-                    state["music_sensitivity"],
-                    state["music_brightness"],
-                    hue,
-                    saturation,
-                    False,  # manual colour disables automatic colour
-                )
-                state.update(music_hue=hue, music_saturation=saturation, auto_color=False)
-            else:
-                # Keep the device's current brightness when the request only
-                # changes colour; an explicit zero must not fall back.
-                current = data.brightness if data is not None else None
-                if brightness_100 is not None:
-                    target = brightness_100
-                elif current is not None:
-                    target = current
-                else:
-                    target = state["value"]
-                await self.coordinator.set_color_hsv(hue, saturation, target)
-                state.update(hue=hue, saturation=saturation)
+            await self._apply_hs_color(kwargs[ATTR_HS_COLOR], brightness_100)
         elif ATTR_RGB_COLOR in kwargs:
-            red, green, blue = kwargs[ATTR_RGB_COLOR]
-            current_brightness = data.brightness if data is not None else None
-            target_brightness = brightness_100 if brightness_100 is not None else current_brightness
-            await self.coordinator.set_color_rgb(red, green, blue, brightness=target_brightness)
+            await self._apply_rgb_color(kwargs[ATTR_RGB_COLOR], brightness_100)
         elif brightness_100 is not None:
-            was_on = bool(data is not None and data.state)
-            await self.coordinator.set_power(True)
-            if not was_on:
-                await asyncio.sleep(0.1)
-            await self.coordinator.set_brightness(brightness_100)
+            await self._apply_brightness_only(brightness_100)
         else:
             await self.coordinator.set_power(True)
 
         # Update state
         await self.coordinator.async_request_refresh()
+
+    async def _apply_effect(self, effect_name, brightness_100, saved):
+        """Apply a saved pattern or a built-in/unknown effect."""
+        if effect_name in saved:
+            try:
+                await self.coordinator.apply_saved_pattern(effect_name, brightness=brightness_100)
+            except ValueError as err:
+                raise ServiceValidationError(str(err)) from err
+            except (ConnectionError, TimeoutError, RuntimeError, BleakError) as err:
+                raise HomeAssistantError(str(err)) from err
+            return
+        if effect_name not in EFFECT_PRESETS:
+            await self.coordinator.set_power(True)
+        await self.coordinator.set_effect(effect_name, brightness=brightness_100)
+
+    def _hs_target_brightness(self, brightness_100, state):
+        """Brightness for a colour-only HS request."""
+        if brightness_100 is not None:
+            return brightness_100
+        data = getattr(self.coordinator, "data", None)
+        current = data.brightness if data is not None else None
+        if current is not None:
+            return current
+        return state["value"]
+
+    async def _apply_hs_color(self, hs_color, brightness_100):
+        """Apply an HS colour request in Sound or Color mode."""
+        hue, saturation = hs_color
+        hue, saturation = int(hue), int(saturation)
+        state = ensure_group_state(self.hass, self.coordinator.config_entry.entry_id)
+        if state["mode"] == "Sound":
+            await self.coordinator.set_curtain_music(
+                state["music_style"],
+                state["music_sensitivity"],
+                state["music_brightness"],
+                hue,
+                saturation,
+                False,  # manual colour disables automatic colour
+            )
+            state.update(music_hue=hue, music_saturation=saturation, auto_color=False)
+            return
+        # Keep the device's current brightness when the request only
+        # changes colour; an explicit zero must not fall back.
+        target = self._hs_target_brightness(brightness_100, state)
+        await self.coordinator.set_color_hsv(hue, saturation, target)
+        state.update(hue=hue, saturation=saturation)
+
+    async def _apply_rgb_color(self, rgb_color, brightness_100):
+        """Apply an RGB colour request, preserving brightness if unspecified."""
+        red, green, blue = rgb_color
+        data = getattr(self.coordinator, "data", None)
+        current_brightness = data.brightness if data is not None else None
+        target_brightness = brightness_100 if brightness_100 is not None else current_brightness
+        await self.coordinator.set_color_rgb(red, green, blue, brightness=target_brightness)
+
+    async def _apply_brightness_only(self, brightness_100):
+        """Apply a brightness-only request, waiting after power-on if needed."""
+        data = getattr(self.coordinator, "data", None)
+        was_on = bool(data is not None and data.state)
+        await self.coordinator.set_power(True)
+        if not was_on:
+            await asyncio.sleep(0.1)
+        await self.coordinator.set_brightness(brightness_100)
 
     async def async_turn_off(self, **kwargs):
         """Turn device off."""

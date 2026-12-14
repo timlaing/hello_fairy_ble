@@ -34,7 +34,7 @@ async def perform_native(hass, address, action, payload):
     return await coordinator.set_native(action, values)
 
 
-async def async_setup_native(hass):
+def async_setup_native(hass):
     """Register the explicit native_control action once."""
 
     async def service(call):
@@ -42,7 +42,7 @@ async def async_setup_native(hass):
             await perform_native(
                 hass, call.data["address"], call.data["action"], call.data["payload"]
             )
-        except (ValueError, vol.Invalid, OSError, RuntimeError, TimeoutError, BleakError) as err:
+        except (ValueError, vol.Invalid, OSError, RuntimeError, BleakError) as err:
             raise HomeAssistantError(str(err)) from err
 
     hass.services.async_register(

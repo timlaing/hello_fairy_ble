@@ -58,7 +58,7 @@ class HelloFairyApiData:
     hsv: tuple[int, int, int] | None = None  # H(0-359), S(0-100), V(0-100)
     current_preset: int | None = None
     current_speed: int | None = None
-    mode: int | None = None  # 1=color, 2=preset, 3=music
+    mode: int | None = None  # Device mode: 1 is color, 2 is preset, 3 is music
     available_effects: list[str] | None = None
     current_pattern: str | None = None  # saved string pattern HA last showed
 
