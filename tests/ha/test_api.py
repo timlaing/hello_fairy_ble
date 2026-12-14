@@ -879,7 +879,8 @@ async def test_in_step_animation_reaches_curtains_together_with_one_clock():
     assert [name for name, _ in writes] == ["a", "b"] * 27
     left = [packet for name, packet in writes if name == "a"]
     right = [packet for name, packet in writes if name == "b"]
-    assert left[0] == right[0] and left[0][:3] == bytes.fromhex("aa0507")
+    assert left[0] == right[0]
+    assert left[0][:3] == bytes.fromhex("aa0507")
     assert left[1] == right[1] == GROUP_ALONE_PACKET
     assert [p[1] for p in left] == [p[1] for p in right] == IN_STEP_COMMANDS
     assert [p for p in left if p[1] == 0xDA] != [p for p in right if p[1] == 0xDA]
@@ -936,9 +937,13 @@ async def test_in_step_link_loss_is_not_replayed():
 
 async def test_in_step_refuses_the_same_curtain_twice():
     a, client_a = _verified_curtain("AA:BB:CC:DD:EE:01")
-    with pytest.raises(InStepUploadUnavailable, match="more than once"):
+
+    async def call_with_timeout():
         async with asyncio.timeout(1):
             await set_two_picture_animations_in_step([a, a], IN_STEP_FRAMES, IN_STEP_PLAYBACK)
+
+    with pytest.raises(InStepUploadUnavailable, match="more than once"):
+        await call_with_timeout()
     client_a.write_gatt_char.assert_not_awaited()
 
 
