@@ -58,7 +58,7 @@ def entry_with_native(hass):
 
 async def test_native_registration_never_discovers_or_sends(hass):
     coordinator = entry_with_native(hass)
-    await async_setup_native(hass)
+    async_setup_native(hass)
     coordinator.inspect_native.assert_not_awaited()
     coordinator.set_native.assert_not_awaited()
 
@@ -66,7 +66,7 @@ async def test_native_registration_never_discovers_or_sends(hass):
 async def test_native_service_ble_failure_becomes_ha_error_without_retry(hass):
     coordinator = entry_with_native(hass)
     coordinator.set_native.side_effect = BleakError("Bluetooth GATT Error handle=12 error=133")
-    await async_setup_native(hass)
+    async_setup_native(hass)
     with pytest.raises(HomeAssistantError, match="Bluetooth GATT Error handle=12 error=133"):
         await hass.services.async_call(
             DOMAIN,
