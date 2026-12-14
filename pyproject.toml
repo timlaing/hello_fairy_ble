@@ -5,25 +5,26 @@
 # setuptools dynamic link below exposes them as this project's `dev`
 # extra, so `.[dev]` (used by prek's isolated python hooks and by
 # `uv sync --extra dev` / `pip install .[dev]`) always resolves to that
-# one file instead of a second copy of the list. This repo is a HACS
-# custom component, not a published package: version 0.0.0 is a placeholder,
-# packages = [] disables setuptools auto-discovery, and [tool.uv]
-# package = false stops uv from building/installing the project itself.
+# one file instead of a second copy of the list. The project version is
+# likewise dynamic, read from PATCH_VERSION in the integration's api.py
+# (which mirrors manifest.json). This repo is a HACS custom component, not
+# a published package: packages = [] disables setuptools auto-discovery,
+# and [tool.uv] package = false stops uv from building/installing it itself.
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "hello-fairy-ble"
-version = "0.0.0"
 description = "Dev/test extra for the Hello Fairy BLE Home Assistant integration"
 requires-python = ">=3.14.2,<3.15"
-dynamic = ["optional-dependencies"]
+dynamic = ["version", "optional-dependencies"]
 
 [tool.setuptools]
 packages = []
 
 [tool.setuptools.dynamic]
+version = {attr = "custom_components.ha_hello_fairy_ble.api.PATCH_VERSION"}
 optional-dependencies = {dev = {file = ["requirements-dev.txt"]}}
 
 [tool.uv]
