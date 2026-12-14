@@ -131,6 +131,8 @@ IN_STEP_LONG_PACKET = 100  # Picture packets: restart the shared timeline after 
 # group (HCI capture): group index 0 of 1, LED offset 0. A curtain left at index 1 of an
 # Extend group (LED offset 400) shows nothing of a 400-pixel DIY picture.
 GROUP_ALONE_PACKET = bytes.fromhex("aa200700010100000320f6")
+# Framed power-on packet used by the legacy DIY uploads before their D0 sequence.
+POWER_ON_PACKET = bytes.fromhex("aa 02 01 01 ae")
 _ACTIVITY_SEQ = itertools.count(1)
 
 
@@ -182,7 +184,7 @@ class HelloFairyConnectionPool:
     def _active_peers(self, requester: HelloFairyAPI) -> list[HelloFairyAPI]:
         return [
             peer
-            for peer in list(self._apis)
+            for peer in tuple(self._apis)
             if peer is not requester
             and (
                 peer in self._connecting
@@ -328,7 +330,7 @@ class HelloFairyAPI(NativeControls):
         self.hsv: tuple[int, int, int] | None = None  # H(0-359), S(0-100), V(0-100)
         self.current_preset: int | None = None
         self.current_speed: int | None = None
-        self.mode: int | None = None  # 1=color, 2=preset, 3=music
+        self.mode: int | None = None  # Device mode: 1 is color, 2 is preset, 3 is music
         self.available_effects = list(EFFECT_PRESETS.keys())
         # Requested-only values for write-only curtain controls. They are never
         # presented as device-confirmed state.
@@ -529,12 +531,10 @@ class HelloFairyAPI(NativeControls):
                     err.__cause__, (BleakError, TimeoutError)
                 )
                 detail = str(err) or type(err).__name__
-                if (
-                    not recoverable
-                    or self._cleanup_pending is not None
-                    or self._client is not None
-                    or attempt == 3
-                ):
+                has_cleanup_pending = self._cleanup_pending is not None
+                has_client = self._client is not None
+                should_stop = not recoverable or has_cleanup_pending or has_client or attempt == 3
+                if should_stop:
                     _LOGGER.warning(
                         "%s connection setup stopped for %s after %d attempt(s); "
                         "cleanup_pending=%s: %s",
@@ -650,10 +650,10 @@ class HelloFairyAPI(NativeControls):
             )
             if isinstance(err, (BleakError, TimeoutError)):
                 detail = str(err) or type(err).__name__
+                suffix = "; connection cleanup remains pending" if cleanup_failed else ""
                 raise ConnectionError(
                     f"Failed to connect to Hello Fairy device at {self.address} "
-                    f"during {stage}: {detail}"
-                    + ("; connection cleanup remains pending" if cleanup_failed else "")
+                    f"during {stage}: {detail}{suffix}"
                 ) from err
             raise
 
@@ -943,10 +943,12 @@ class HelloFairyAPI(NativeControls):
         s_pct = int(s * 100)
         if brightness is not None:
             v_pct = brightness
+        elif v > 0:
+            v_pct = int(v * 100)
+        elif self.brightness is not None:
+            v_pct = self.brightness
         else:
-            v_pct = (
-                int(v * 100) if v > 0 else (self.brightness if self.brightness is not None else 50)
-            )  # Maintain brightness
+            v_pct = 50  # Maintain brightness
         await self.set_color_hsv(h_deg, s_pct, v_pct)
 
     async def set_brightness(self, brightness: int):
@@ -1011,11 +1013,12 @@ class HelloFairyAPI(NativeControls):
             await asyncio.sleep(0.1)
 
         preset = max(1, min(MAX_PRESET, preset))
-        target_brightness = (
-            max(0, min(100, brightness))
-            if brightness is not None
-            else (self.brightness if self.brightness is not None else 50)
-        )
+        if brightness is not None:
+            target_brightness = max(0, min(100, brightness))
+        elif self.brightness is not None:
+            target_brightness = self.brightness
+        else:
+            target_brightness = 50
 
         command = [
             CMD_PREFIX,
@@ -1507,7 +1510,7 @@ class HelloFairyAPI(NativeControls):
         stage = "power"
         try:
             if not self.state:
-                await self._write_packet_locked(bytes.fromhex("aa 02 01 01 ae"), expect_ack=True)
+                await self._write_packet_locked(POWER_ON_PACKET, expect_ack=True)
                 self.state = True
                 await asyncio.sleep(0.1)
             stage = "D0(03)/D0(00)"
@@ -1573,9 +1576,7 @@ class HelloFairyAPI(NativeControls):
             stage = "power"
             try:
                 if not self.state:
-                    await self._write_packet_locked(
-                        bytes.fromhex("aa 02 01 01 ae"), expect_ack=True
-                    )
+                    await self._write_packet_locked(POWER_ON_PACKET, expect_ack=True)
                     self.state = True
                     await asyncio.sleep(0.1)
                 for stage, packet, delay in sequence:
@@ -1625,9 +1626,7 @@ class HelloFairyAPI(NativeControls):
     async def set_pixel_rgb(self, x: int, y: int, r: int, g: int, b: int) -> None:
         await self.set_pixel(x, y, rgb_to_pixel_byte(r, g, b))
 
-    async def set_pixels(
-        self, updates: Sequence[tuple[int, int, int]], *, enter_draw_mode: bool = True
-    ) -> None:
+    async def set_pixels(self, updates: Sequence[tuple[int, int, int]]) -> None:
         """Serialize frame edits and only commit the local frame after transfer."""
         checked = []
         for x, y, color in updates:
@@ -1897,7 +1896,8 @@ async def _write_in_step(
         except BaseExceptionGroup as err:
             # Prefer the transport error over a sibling task's cancellation.
             errors = [e for e in err.exceptions if not isinstance(e, asyncio.CancelledError)]
-            raise (errors or err.exceptions)[0] from None
+            chosen_error = errors or err.exceptions
+            raise chosen_error[0] from None
         await asyncio.sleep(chunk[-1][0][2])
 
 
@@ -1956,7 +1956,7 @@ async def set_two_picture_animations_in_step(
         try:
             for api in apis:
                 if not api.state:
-                    await api._write_packet_locked(bytes.fromhex("aa 02 01 01 ae"), expect_ack=True)
+                    await api._write_packet_locked(POWER_ON_PACKET, expect_ack=True)
                     api.state = True
                     await asyncio.sleep(0.1)
             stage = "in-step transfer"
