@@ -804,7 +804,7 @@ async def _handle_curtain_ungroup(hass: HomeAssistant, call: ServiceCall) -> Non
 
 
 async def async_setup(  # NOSONAR - HA contract requires async
-    hass: HomeAssistant, config: dict
+    hass: HomeAssistant, _config: dict
 ) -> bool:
     """Set up domain-level DIY services."""
     services = (
