@@ -350,18 +350,18 @@ async def test_coordinator_set_speed_and_native_sync_push_data(hass):
         async def write(uuid, packet, response):
             nonlocal speed
             if packet[:3] == b"\xaa\x00\x00":
-                await coordinator._api._handle_notification(None, bytearray(INFO_PACKET))
+                coordinator._api._handle_notification(None, bytearray(INFO_PACKET))
             elif packet[:3] == b"\xaa\x01\x00":
                 scene = bytearray(STATUS_PACKET[3:-1])
                 scene[5] = 41
-                await coordinator._api._handle_notification(None, bytearray(build_packet(1, scene)))
+                coordinator._api._handle_notification(None, bytearray(build_packet(1, scene)))
             elif packet[1] == 2:
-                await coordinator._api._handle_notification(None, bytearray([170, 2, 0, 172]))
+                coordinator._api._handle_notification(None, bytearray([170, 2, 0, 172]))
             elif packet[1] == 0x0C:
                 if packet[2]:
                     speed = packet[3]
                 else:
-                    await coordinator._api._handle_notification(
+                    coordinator._api._handle_notification(
                         None, bytearray(build_packet(0x0C, [speed]))
                     )
 

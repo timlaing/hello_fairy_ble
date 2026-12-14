@@ -186,10 +186,10 @@ def _make_api(info_packet=M4_INFO_PACKET, capacity=509):
     async def write(uuid, packet, response):
         written.append(bytes(packet))
         if packet[:3] == b"\xaa\x00\x00":
-            await api._handle_notification(None, bytearray(info_packet))
+            api._handle_notification(None, bytearray(info_packet))
         elif packet[1] in (2, 3):
             cmd = packet[1]
-            await api._handle_notification(None, bytearray([170, cmd, 0, (170 + cmd) & 255]))
+            api._handle_notification(None, bytearray([170, cmd, 0, (170 + cmd) & 255]))
 
     api._client = SimpleNamespace(
         is_connected=True,
@@ -229,12 +229,12 @@ async def test_set_string_pattern_uploads_full_pattern(no_sleep):
     assert api.current_pattern == "Deck"
     assert api.current_preset == 201
     # The light reports scene 201 while the picture shows: the name stays.
-    await api._handle_notification(None, bytearray(SCENE_201_STATUS))
+    api._handle_notification(None, bytearray(SCENE_201_STATUS))
     assert api.current_pattern == "Deck"
     # Single-row DIY type 1 reports brightness in percent (raw 100 = 100 %).
     assert api.brightness == 100
     # The remote or app switching to a built-in scene clears it.
-    await api._handle_notification(None, bytearray(_status(5)))
+    api._handle_notification(None, bytearray(_status(5)))
     assert api.current_pattern is None
 
 
@@ -273,7 +273,7 @@ async def test_invalid_pattern_sends_nothing(no_sleep):
 async def test_brightness_on_app_pattern_does_not_switch_to_preset_58(no_sleep):
     api, written = _make_api()
     api.state = True
-    await api._handle_notification(None, bytearray(SCENE_201_STATUS))
+    api._handle_notification(None, bytearray(SCENE_201_STATUS))
     assert api.current_preset == 201
     with pytest.raises(RuntimeError, match="Hello Fairy app"):
         await api.set_brightness(40)
@@ -338,7 +338,7 @@ async def test_curtain_picture_dims_with_the_preset_command(no_sleep):
     # light, so brightness keeps the curtain's existing preset path.
     api, written = _make_api(info_packet=INFO_PACKET)
     api.state = True
-    await api._handle_notification(None, bytearray(SCENE_201_STATUS))
+    api._handle_notification(None, bytearray(SCENE_201_STATUS))
     await api.set_brightness(40)
     assert written[-1][1] == 0x03
     assert not any(p[1] == 0xD0 for p in written)
@@ -351,8 +351,8 @@ async def test_released_unnamed_pattern_is_not_reuploaded(no_sleep):
     assert api.current_pattern is None
     assert api._ha_owns_string_pattern
     # The app takes over: a built-in scene, then its own DIY picture (scene 201).
-    await api._handle_notification(None, bytearray(_status(5)))
-    await api._handle_notification(None, bytearray(SCENE_201_STATUS))
+    api._handle_notification(None, bytearray(_status(5)))
+    api._handle_notification(None, bytearray(SCENE_201_STATUS))
     assert not api._ha_owns_string_pattern
     written.clear()
     with pytest.raises(RuntimeError, match="Hello Fairy app"):
