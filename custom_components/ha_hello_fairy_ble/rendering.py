@@ -56,8 +56,8 @@ _ICONS = {
 }
 
 
-def render_pages(text, width=20, color_byte=0, background_byte=254, icon="none"):
-    """Render centered pages; unsupported characters fail before any radio command."""
+def _validate_render_inputs(text, width, color_byte, background_byte, icon):
+    """Validate render_pages inputs in their original order; return upper-cased text."""
     validate_color_byte(color_byte)
     validate_color_byte(background_byte)
     if type(width) is not int or width not in range(20, 161, 20):
@@ -69,25 +69,47 @@ def render_pages(text, width=20, color_byte=0, background_byte=254, icon="none")
         raise ValueError("Use letters A–Z, digits, spaces, colon, dash, period, ! or ?")
     if icon not in ("none", *_ICONS):
         raise ValueError("Choose none, bell, heart or door")
+    return text
+
+
+def _draw_text_line(frame, line, width, top, left, color_byte):
+    """Draw one centered text line's glyph pixels into `frame`."""
+    for pos, char in enumerate(line):
+        for pixel, bit in enumerate(_ROWS[char]):
+            if bit == "1":
+                frame[(top + pixel // 3) * width + left + pos * 4 + pixel % 3] = color_byte
+
+
+def _draw_icon(frame, icon, width, color_byte, has_text):
+    """Draw the notification icon centred horizontally into `frame`."""
+    top_icon = 2 if has_text else 7
+    for y, row in enumerate(_ICONS[icon]):
+        for x, bit in enumerate(row):
+            if bit == "1":
+                frame[(y + top_icon) * width + (width - 5) // 2 + x] = color_byte
+
+
+def _render_page(line, has_text, width, color_byte, background_byte, icon):
+    """One width x 20 frame for `line`; the icon sits above any text."""
+    frame = [background_byte] * (width * 20)
+    left = (width - (len(line) * 4 - 1)) // 2
+    top = 10 if icon != "none" else 7
+    _draw_text_line(frame, line, width, top, left, color_byte)
+    if icon != "none":
+        _draw_icon(frame, icon, width, color_byte, has_text)
+    return frame
+
+
+def render_pages(text, width=20, color_byte=0, background_byte=254, icon="none"):
+    """Render centered pages; unsupported characters fail before any radio command."""
+    text = _validate_render_inputs(text, width, color_byte, background_byte, icon)
     columns = (width + 1) // 4
-    pages = []
-    for start in range(0, max(1, len(text)), columns):
-        line = text[start : start + columns]
-        frame = [background_byte] * (width * 20)
-        left = (width - (len(line) * 4 - 1)) // 2
-        top = 10 if icon != "none" else 7
-        for pos, char in enumerate(line):
-            for pixel, bit in enumerate(_ROWS[char]):
-                if bit == "1":
-                    frame[(top + pixel // 3) * width + left + pos * 4 + pixel % 3] = color_byte
-        if icon != "none":
-            top_icon = 7 if not text else 2
-            for y, row in enumerate(_ICONS[icon]):
-                for x, bit in enumerate(row):
-                    if bit == "1":
-                        frame[(y + top_icon) * width + (width - 5) // 2 + x] = color_byte
-        pages.append(frame)
-    return pages
+    return [
+        _render_page(
+            text[start : start + columns], bool(text), width, color_byte, background_byte, icon
+        )
+        for start in range(0, max(1, len(text)), columns)
+    ]
 
 
 def render_clock(now, width=20, clock_format="24h", color_byte=0, background_byte=254):
