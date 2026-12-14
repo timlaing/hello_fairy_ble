@@ -1,6 +1,6 @@
 {
   "domain": "ha_hello_fairy_ble",
-  "name": "Hello Fairy Bluetooth Lights",
+  "name": "Hello Fairy Lights",
   "bluetooth": [
     {
       "local_name": "Hello Fairy-*",
