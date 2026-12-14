@@ -1,6 +1,24 @@
 prek
 pytest
 pytest-cov
-pytest-homeassistant-custom-component
+# Pinned: bump together with the Home Assistant component requirements
+# below, whose exact versions come from that HA version's
+# bluetooth/usb/network/frontend component manifests.
+pytest-homeassistant-custom-component==0.13.372
 pytest-timeout==2.4.0
 ruff==0.17.7
+yamllint==1.38.0
+# Home Assistant component requirements the tests import (via
+# homeassistant.components.bluetooth and the integration's bleak use).
+# Declared here explicitly; there is no tests/install_dependencies.py.
+bleak==3.0.2
+bleak-retry-connector==4.7.1
+bluetooth-adapters==2.4.0
+bluetooth-auto-recovery==1.6.4
+bluetooth-data-tools==1.29.24
+dbus-fast==5.0.22
+habluetooth==7.1.2
+aiousbwatcher==1.1.2
+serialx==1.11.0
+ifaddr==0.2.0
+home-assistant-frontend==20260930.3

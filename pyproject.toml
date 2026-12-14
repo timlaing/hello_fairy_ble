@@ -1,7 +1,46 @@
 # Generated with aurora@aurora-smart-home (ha-integration-dev skill)
 # https://github.com/tonylofgren/aurora-smart-home
+
+# Dev/test dependencies are declared only in requirements-dev.txt. The
+# setuptools dynamic link below exposes them as this project's `dev`
+# extra, so `.[dev]` (used by prek's isolated python hooks and by
+# `uv sync --extra dev` / `pip install .[dev]`) always resolves to that
+# one file instead of a second copy of the list. The project version is
+# likewise dynamic, read from PATCH_VERSION in the integration's api.py
+# (which mirrors manifest.json). This repo is a HACS custom component, not
+# a published package: packages = [] disables setuptools auto-discovery,
+# and [tool.uv] package = false stops uv from building/installing it itself.
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hello-fairy-ble"
+description = "Dev/test extra for the Hello Fairy BLE Home Assistant integration"
+requires-python = ">=3.14.2,<3.15"
+dynamic = ["version", "optional-dependencies"]
+
+[tool.setuptools]
+packages = []
+
+[tool.setuptools.dynamic]
+version = {attr = "custom_components.ha_hello_fairy_ble.api.PATCH_VERSION"}
+optional-dependencies = {dev = {file = ["requirements-dev.txt"]}}
+
+[tool.uv]
+package = false
+# Dependencies and version are loaded dynamically from files outside
+# pyproject.toml (requirements-dev.txt and api.PATCH_VERSION); list them
+# as cache keys so uv rebuilds cached project metadata when they change
+# instead of reusing stale pins.
+cache-keys = [
+    {file = "pyproject.toml"},
+    {file = "requirements-dev.txt"},
+    {file = "custom_components/ha_hello_fairy_ble/api.py"},
+]
+
 [tool.pytest.ini_options]
-testpaths = ["tests/ha"]
+testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

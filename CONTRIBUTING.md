@@ -38,15 +38,13 @@ The integration targets **Python 3.14** and **Home Assistant 2026.12 or newer**.
    ```
 3. Install the development dependencies:
    ```sh
-   pip install pytest-homeassistant-custom-component ruff pytest pytest-timeout prek
+   pip install -r requirements-dev.txt
    ```
-   `requirements-dev.txt` pins the same tools once it is present. The Home Assistant and
-   test-plugin versions come pinned from `pytest-homeassistant-custom-component`.
-4. Install the optional Home Assistant test dependencies used by CI:
-   ```sh
-   python tests/install_dependencies.py
-   ```
-5. Copy (or symlink) `custom_components/ha_hello_fairy_ble` into your Home Assistant
+   `requirements-dev.txt` is the single source for every dev/test dependency, including
+   the Home Assistant Bluetooth/USB/network/frontend component requirements (e.g.
+   `bleak`) that the tests import. Bump those pins together with
+   `pytest-homeassistant-custom-component`.
+4. Copy (or symlink) `custom_components/ha_hello_fairy_ble` into your Home Assistant
    `config/custom_components/` directory and restart Home Assistant to test on real hardware.
 
 ## Running checks
@@ -59,10 +57,10 @@ Run these before opening a pull request:
 .venv/bin/ruff format --check --no-cache .
 
 # Tests (HA fixtures; BLE radio I/O is simulated)
-.venv/bin/python -m pytest tests/ha -q
+.venv/bin/python -m pytest tests -q
 ```
 
-Or run all configured hooks through prek (once the hook configuration is present):
+Or run all configured hooks through prek (ruff and yamllint use their upstream hook repos; the pytest hook runs `uv run --active --with .[dev] pytest` inside its isolated prek python environment, resolved from `requirements-dev.txt` via the dynamic link in `pyproject.toml`):
 
 ```sh
 .venv/bin/prek run --all-files
@@ -76,20 +74,20 @@ target Python 3.14).
 | Path                                    | Content                                                               |
 | --------------------------------------- | --------------------------------------------------------------------- |
 | `custom_components/ha_hello_fairy_ble/` | The integration: BLE API, coordinator, entities, protocols, services  |
-| `tests/ha/`                             | Home Assistant backed tests (`pytest-homeassistant-custom-component`) |
+| `tests/`                                | Home Assistant backed tests (`pytest-homeassistant-custom-component`) |
 | `docs/`                                 | Protocol notes and curtain controls documentation                     |
 | `scripts/`                              | Repository maintenance scripts                                        |
 
 Keep hardware-independent logic in small modules (for example `curtain_protocol.py`,
 `pixel_protocol.py`, `rendering.py`) so it can be tested without a radio, and add tests in
-`tests/ha/` for every behaviour change.
+`tests/` for every behaviour change.
 
 ## Pull request process
 
 1. Fork the repository and create a branch from `main`
    (`git checkout -b feature/my-change`).
 2. Make one focused change per pull request. Do not reformat unrelated files.
-3. Run the checks above (`ruff check`, `ruff format --check` and `pytest tests/ha -q`).
+3. Run the checks above (`ruff check`, `ruff format --check` and `pytest tests -q`).
 4. Open the pull request and fill in the template, including what you verified and on
    which hardware.
 5. Keep the branch editable by maintainers ("Allow edits from maintainers").

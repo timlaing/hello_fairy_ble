@@ -12,6 +12,7 @@ Release **2.2.0**, based on `main` (`43640cb`).
 - Home Assistant test suites (`tests/ha/`, Python 3.14 on HA 2026.9.3 and 2026.10.1) and `hassfest` run via GitHub Actions CI on the 2.2.0 PR.
 
 New 2.2.0 test coverage in `tests/ha/` exercises:
+
 - `25025 / 4.7.2` researched profile acceptance alongside `25025 / 4.6.0`, rejection of unresearched profiles, and `decode_extensions()` parsing `{"music_mode": 3}` from the captured `25025 / 4.7.2` `AA 00` notification (#16).
 - Curtain preset range `1-130`, `set_preset()` immediate `_update_callback()`, protection against remapped 20x20 curtain `AA 01` status notifications overwriting a selected preset, preservation of `current_preset` on `set_power(False)`, and `HelloFairyPresetNumber` `RestoreEntity` persistence across restarts (#20).
 - All string-light pattern, `set_string_pattern`, saved effect, Configure options menu, `device_profile` persistence, and unified Hello Fairy Studio tests merged in #18.
@@ -26,6 +27,7 @@ Physical hardware confirmation: `25025 / 4.7.2` `AA 00` capability payload was c
 - Home Assistant test suites (`tests/ha/`, Python 3.14 on HA 2026.9.3 and 2026.10.1) and `hassfest` run via GitHub Actions CI on PR #13.
 
 New 2.1.1 test coverage in `tests/ha/` exercises:
+
 - Command `0x0C` framing (`aa0c01SSCC`) with clamping (`0..100`), power-on settle before speed writes, unchanged `current_speed` on BLE write failure, unsolicited `0x0C` notification updates without granting `native.py` `scene_speed_supported`, `HelloFairySpeedNumber` metadata/icon/availability/zero-value/out-of-range guards, playlist stop ordering before speed writes, and coordinator data propagation across `set_speed`, `inspect_native`, and `set_native("scene_speed", ...)`.
 - Per-device **Idle Bluetooth disconnect delay** (`idle_disconnect_seconds`, `0..600`, default `0`): persistent link when `0`, automatic idle disconnect after delay and seamless reconnect on next command, timer reset across rapid commands, protection of active `_diy_transfer_client` transfers, explicit `disconnect()` timer cleanup, `HelloFairyOptionsFlow` bounds/persistence, coordinator wiring, and diagnostics reporting (`transport.idle_disconnect_seconds`).
 - In-step multi-curtain two-picture animation uploads (#14): synchronized packet order across curtains with one shared clock (`05`) and `GROUP_ALONE_PACKET` (`20`), canonical lock acquisition order, duplicate-curtain rejection, preflight and slot-limit refusal before any writes, no replay on link loss, and `StudioLibrary` fallback to sequential upload when unavailable.
@@ -61,7 +63,6 @@ The rc2 additions test persistent library reload without starting playback, fail
 
 The rc3 additions cover multiple-playlist storage migration/selection, finite cycles and final designs, shuffle, queued navigation, saved favorite targets and HA button creation, orientation parity and logical artwork preservation, minute clock stop, paginated messages and explicit restoration, icon-only notifications, invalid requests preserving an existing job, compact revision/orientation state, explicit playlist automation IDs, and malformed library isolation from ordinary controls. Drawing checks cover bounds, clipping, wrap, hue mapping, transforms, undo, local edits and separate animation frames. This is automated evidence, not hardware confirmation of the new displays.
 
-
 The rc4 additions cover strict complete-library validation and atomic restore/merge with remapped references, private backup boundaries, named layouts without writes, pause/resume remaining-time preservation and queued-navigation races, progress retention on failure, privacy-filtered diagnostics, local preview cleanup/nonmutation, and combined-panel import interlocks. Backend tests use real HA; all radio calls remain simulated.
 
 The rc5 additions cover strict device-info extension parsing, exact researched profile restrictions, connection-specific notifications/capability grants, advertised device-microphone music with ACK and complete status verification, read-only scene-speed discovery with known-preset gating and value readback, font discovery without upload, explicit clock echo verification, countdown status/cancel, both timer banks, UTC+08/local conversion, single-slot readback and preservation of unrelated schedules, and no command replay after errors. UI checks cover explicit single-target inspection, disabled unsupported controls, strict bounds, mobile layout, and interlocks with editor/status/import/layout actions. Unanswered capability queries remain unavailable. No BLE commands were sent to real lights during development.
@@ -84,8 +85,8 @@ In-step two-curtain animation uploads were confirmed by a contributor on two 400
 
 ## Reproducing checks
 
-Use Python 3.14 on Linux. Install `pytest-homeassistant-custom-component==0.13.372`, run `python tests/install_dependencies.py`, then `pytest tests/ha -q`. The helper installs that HA version's Bluetooth/USB/network/frontend dependencies.
+Use Python 3.14 on Linux. Install the dev dependencies with `pip install -r requirements-dev.txt` (includes `pytest-homeassistant-custom-component==0.13.372` and that HA version's Bluetooth/USB/network/frontend component dependencies), then `pytest tests -q`.
 
 For Studio, use Node 22+: `npm ci`, `npx playwright install chromium`, then `npm run test:browser`. On Windows with Edge, set `PW_CHANNEL=msedge`. Reports/screenshots go to `test-results/browser`.
 
-Use Ruff 0.15.14: `ruff check --no-cache .` and `ruff format --check --no-cache .`. JavaScript: `npm run format:check`. HACS and official hassfest workflows are included.
+Use Ruff 0.17.7 (pinned in `requirements-dev.txt`): `ruff check --no-cache .` and `ruff format --check --no-cache .`. JavaScript: `npm run format:check`. HACS and official hassfest workflows are included.
