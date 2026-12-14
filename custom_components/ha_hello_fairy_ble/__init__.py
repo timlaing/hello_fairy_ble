@@ -312,6 +312,29 @@ def _static_pixels(data: dict, count: int) -> list[int]:
     raise ValueError("provide exactly one of pixels or rgb")
 
 
+def _color_from_rgb_sequence(value: list | tuple) -> int:
+    """Convert a validated-length RGB sequence to a one-byte DIY color."""
+    if any(type(channel) is not int or not 0 <= channel <= 255 for channel in value):
+        raise ValueError("RGB channels must be integers 0..255")
+    red, green, blue = value
+    return rgb_to_pixel_byte(red, green, blue)
+
+
+def _color_from_hex_string(text: str, original: Any) -> int | None:
+    """Convert #RRGGBB/RRGGBB text to a byte, or None when it is not that shape."""
+    if text.startswith("#"):
+        text = text[1:]
+    if len(text) != 6:
+        return None
+    try:
+        red = int(text[0:2], 16)
+        green = int(text[2:4], 16)
+        blue = int(text[4:6], 16)
+    except ValueError as err:
+        raise ValueError(f"invalid hex RGB color: {original!r}") from err
+    return rgb_to_pixel_byte(red, green, blue)
+
+
 def _normalize_color(value: Any) -> int:
     """Convert service input to the controller's one-byte DIY color."""
     if isinstance(value, bool):
@@ -321,10 +344,7 @@ def _normalize_color(value: Any) -> int:
         return validate_color_byte(value)
 
     if isinstance(value, (list, tuple)) and len(value) == 3:
-        if any(type(v) is not int or not 0 <= v <= 255 for v in value):
-            raise ValueError("RGB channels must be integers 0..255")
-        r, g, b = value
-        return rgb_to_pixel_byte(r, g, b)
+        return _color_from_rgb_sequence(value)
 
     if isinstance(value, str):
         text = value.strip().lower()
@@ -343,16 +363,9 @@ def _normalize_color(value: Any) -> int:
         if text in named:
             return named[text]
 
-        if text.startswith("#"):
-            text = text[1:]
-        if len(text) == 6:
-            try:
-                r = int(text[0:2], 16)
-                g = int(text[2:4], 16)
-                b = int(text[4:6], 16)
-            except ValueError as err:
-                raise ValueError(f"invalid hex RGB color: {value!r}") from err
-            return rgb_to_pixel_byte(r, g, b)
+        hex_color = _color_from_hex_string(text, value)
+        if hex_color is not None:
+            return hex_color
 
     raise ValueError(
         "pixel colors must be a supported device byte (0..180, 254, 255), [r,g,b], #RRGGBB, or a basic color name"
@@ -371,9 +384,9 @@ def _service_handler(handler):
     """Turn expected validation/transport errors into normal HA action errors."""
 
     @wraps(handler)
-    async def wrapped(call):
+    async def wrapped(hass: HomeAssistant, call: ServiceCall):
         try:
-            return await handler(call)
+            return await handler(hass, call)
         except ValueError as err:
             raise ServiceValidationError(str(err)) from err
         except (ConnectionError, TimeoutError, RuntimeError, BleakError) as err:
@@ -382,454 +395,444 @@ def _service_handler(handler):
     return wrapped
 
 
-async def async_setup(  # NOSONAR - HA contract requires async
-    hass: HomeAssistant, config: dict
-) -> bool:
-    """Set up domain-level DIY services."""
+def _bind_service_handler(hass: HomeAssistant, handler):
+    """Bind hass so a module-level handler matches HA's call-only signature."""
 
-    @_service_handler
-    async def handle_enter_draw_mode(call: ServiceCall) -> None:
-        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        await coordinator.enter_draw_mode()
+    @wraps(handler)
+    async def bound(call: ServiceCall):
+        return await handler(hass, call)
 
-    @_service_handler
-    async def handle_clear_matrix(call: ServiceCall) -> None:
-        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        await coordinator.clear_pixels()
+    return bound
 
-    @_service_handler
-    async def handle_set_pixel(call: ServiceCall) -> None:
-        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        has_rgb = ATTR_RGB in call.data
-        has_byte = ATTR_COLOR_BYTE in call.data
-        if has_rgb == has_byte:
-            raise ValueError("provide exactly one of rgb or color_byte")
 
-        if has_rgb:
-            rgb = call.data[ATTR_RGB]
-            color = _normalize_color(rgb)
-        else:
-            color = validate_color_byte(call.data[ATTR_COLOR_BYTE])
+@_service_handler
+async def _handle_enter_draw_mode(hass: HomeAssistant, call: ServiceCall) -> None:
+    coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+    await coordinator.enter_draw_mode()
 
-        await coordinator.set_pixel(call.data[ATTR_X], call.data[ATTR_Y], color)
 
-    @_service_handler
-    async def handle_set_frame(call: ServiceCall) -> None:
-        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        pixels = _normalize_frame(call.data[ATTR_PIXELS], PIXEL_COUNT)
-        await coordinator.set_frame(pixels)
+@_service_handler
+async def _handle_clear_matrix(hass: HomeAssistant, call: ServiceCall) -> None:
+    coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+    await coordinator.clear_pixels()
 
-    @_service_handler
-    async def handle_two_picture_animation(call: ServiceCall) -> None:
-        if call.data.get("experimental") is not True:
-            raise ValueError("experimental must be true for capture-derived playback")
-        values = call.data["frames"]
-        if not isinstance(values, list) or len(values) != 2:
-            raise ValueError("exactly two pictures are required")
-        frames = [_normalize_frame(frame, PIXEL_COUNT) for frame in values]
-        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        await coordinator.set_two_picture_animation(frames)
 
-    @_service_handler
-    async def handle_diy_playback(call: ServiceCall) -> None:
-        data = call.data
-        build_playback_commands(data["kind"], data["movement"], data["speed"], data["brightness"])
-        coordinator = _coordinator_for_address(hass, data[ATTR_ADDRESS])
-        await coordinator.set_diy_playback(
-            data["kind"], data["movement"], data["speed"], data["brightness"]
+@_service_handler
+async def _handle_set_pixel(hass: HomeAssistant, call: ServiceCall) -> None:
+    coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+    has_rgb = ATTR_RGB in call.data
+    has_byte = ATTR_COLOR_BYTE in call.data
+    if has_rgb == has_byte:
+        raise ValueError("provide exactly one of rgb or color_byte")
+
+    if has_rgb:
+        rgb = call.data[ATTR_RGB]
+        color = _normalize_color(rgb)
+    else:
+        color = validate_color_byte(call.data[ATTR_COLOR_BYTE])
+
+    await coordinator.set_pixel(call.data[ATTR_X], call.data[ATTR_Y], color)
+
+
+@_service_handler
+async def _handle_set_frame(hass: HomeAssistant, call: ServiceCall) -> None:
+    coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+    pixels = _normalize_frame(call.data[ATTR_PIXELS], PIXEL_COUNT)
+    await coordinator.set_frame(pixels)
+
+
+@_service_handler
+async def _handle_two_picture_animation(hass: HomeAssistant, call: ServiceCall) -> None:
+    if call.data.get("experimental") is not True:
+        raise ValueError("experimental must be true for capture-derived playback")
+    values = call.data["frames"]
+    if not isinstance(values, list) or len(values) != 2:
+        raise ValueError("exactly two pictures are required")
+    frames = [_normalize_frame(frame, PIXEL_COUNT) for frame in values]
+    coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+    await coordinator.set_two_picture_animation(frames)
+
+
+@_service_handler
+async def _handle_diy_playback(hass: HomeAssistant, call: ServiceCall) -> None:
+    data = call.data
+    build_playback_commands(data["kind"], data["movement"], data["speed"], data["brightness"])
+    coordinator = _coordinator_for_address(hass, data[ATTR_ADDRESS])
+    await coordinator.set_diy_playback(
+        data["kind"], data["movement"], data["speed"], data["brightness"]
+    )
+
+
+@_service_handler
+async def _handle_set_virtual_frame(hass: HomeAssistant, call: ServiceCall) -> None:
+    addresses = [_normalize_address(a) for a in call.data[ATTR_ADDRESSES]]
+    if len(set(addresses)) != len(addresses):
+        raise ValueError("addresses must be unique and ordered left-to-right")
+
+    coordinators = [_coordinator_for_address(hass, a) for a in addresses]
+    virtual_pixel_count = PIXEL_COUNT * len(coordinators)
+    pixels = _normalize_frame(call.data[ATTR_PIXELS], virtual_pixel_count)
+    frames = split_virtual_frame(pixels, len(coordinators))
+
+    for coordinator, frame in zip(coordinators, frames, strict=True):
+        await coordinator.set_frame(frame)
+
+
+@_service_handler
+async def _handle_test_pattern(hass: HomeAssistant, call: ServiceCall) -> None:
+    coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+    pixels = [PIXEL_OFF] * PIXEL_COUNT
+
+    # Border plus four distinctive corner colors. This is intentionally
+    # simple and makes orientation/mirroring obvious on the physical curtain.
+    for y in range(MATRIX_HEIGHT):
+        for x in range(MATRIX_WIDTH):
+            if x in (0, MATRIX_WIDTH - 1) or y in (0, MATRIX_HEIGHT - 1):
+                pixels[y * MATRIX_WIDTH + x] = 0xFF
+
+    pixels[0] = rgb_to_pixel_byte(255, 0, 0)  # top-left red
+    pixels[MATRIX_WIDTH - 1] = rgb_to_pixel_byte(0, 255, 0)  # top-right green
+    pixels[(MATRIX_HEIGHT - 1) * MATRIX_WIDTH] = rgb_to_pixel_byte(0, 0, 255)  # bottom-left blue
+    pixels[-1] = 0xFF  # bottom-right white
+    await coordinator.set_frame(pixels)
+
+
+def _saved_string_pattern_base(coordinator, call: ServiceCall, name: str) -> dict:
+    if "save_as" in call.data:
+        raise ValueError("save_as needs colors, not a saved pattern")
+    if name not in coordinator.saved_patterns:
+        raise ValueError(f"No saved pattern named {name!r}")
+    return dict(coordinator.saved_patterns[name])
+
+
+async def _validate_new_string_pattern_name(
+    hass: HomeAssistant, coordinator, call: ServiceCall, name: str
+) -> None:
+    # Saving changes the config entry: same rights and checks as Configure.
+    if call.context.user_id is not None:
+        user = await hass.auth.async_get_user(call.context.user_id)
+        if user is None or not user.is_admin:
+            raise Unauthorized(context=call.context)
+    if name in EFFECT_PRESETS:
+        raise ValueError(f"{name!r} is a built-in effect name")
+    saved = coordinator.saved_patterns
+    if name not in saved and len(saved) >= MAX_SAVED_PATTERNS:
+        raise ValueError(f"at most {MAX_SAVED_PATTERNS} patterns can be saved")
+
+
+def _persist_saved_string_pattern(
+    hass: HomeAssistant, coordinator, call: ServiceCall, pattern: StringPattern
+) -> None:
+    entry = coordinator.config_entry
+    patterns = dict(entry.options.get(CONF_PATTERNS, {}))
+    patterns[call.data["save_as"]] = pattern.as_dict()
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_PATTERNS: patterns}
+    )
+
+
+@_service_handler
+async def _handle_set_string_pattern(hass: HomeAssistant, call: ServiceCall) -> None:
+    coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+    overrides = {
+        key: call.data[key] for key in ("fill", "motion", "speed", "brightness") if key in call.data
+    }
+    name = call.data.get("pattern")
+    if name is not None:
+        base = _saved_string_pattern_base(coordinator, call, name)
+    elif "colors" in call.data:
+        base = {"colors": call.data["colors"]}
+        name = call.data.get("save_as")
+        if name is not None:
+            await _validate_new_string_pattern_name(hass, coordinator, call, name)
+    else:
+        raise ValueError("Give either colors or the name of a saved pattern")
+    base.update(overrides)
+    pattern = StringPattern.from_dict(base)
+    pattern.validate()
+    await coordinator.set_string_pattern(pattern, name=name)
+    if "save_as" in call.data:
+        _persist_saved_string_pattern(hass, coordinator, call, pattern)
+
+
+@_service_handler
+async def _handle_refresh_status(hass: HomeAssistant, call: ServiceCall) -> None:
+    coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+    await coordinator.request_status()
+
+
+@_service_handler
+async def _handle_curtain_clock(hass: HomeAssistant, call: ServiceCall) -> None:
+    coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+    epoch = call.data.get("epoch")
+    if epoch is None:
+        epoch = int(dt_util.utcnow().timestamp())
+    await coordinator.sync_curtain_clock(
+        epoch,
+        sign=call.data.get("sign", 0),
+        offset_minutes=call.data.get("offset_minutes", 0),
+    )
+
+
+@_service_handler
+async def _handle_curtain_picture(hass: HomeAssistant, call: ServiceCall) -> None:
+    coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+    await coordinator.set_builtin_picture(
+        call.data["primary"],
+        call.data["variant"],
+        call.data["speed"],
+        call.data["direction"],
+        call.data["brightness"],
+    )
+
+
+@_service_handler
+async def _handle_curtain_music(hass: HomeAssistant, call: ServiceCall) -> None:
+    coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+    await coordinator.set_curtain_music(
+        call.data["mode"],
+        call.data["sensitivity"],
+        call.data["brightness"],
+        call.data["hue"],
+        call.data["saturation"],
+        call.data["auto_color"],
+    )
+
+
+@_service_handler
+async def _handle_native_text(hass: HomeAssistant, call: ServiceCall) -> None:
+    coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+    await coordinator.set_native_text(call.data["text"], tuple(call.data["colour"]))
+
+
+@_service_handler
+async def _handle_static_image(hass: HomeAssistant, call: ServiceCall) -> None:
+    coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
+    frame = _static_pixels(call.data, 400)
+    orientation = validate_orientation(call.data.get("orientation"))
+    await coordinator.upload_static_frame(transform_frame(frame, orientation))
+
+
+@_service_handler
+async def _handle_static_group_image(hass: HomeAssistant, call: ServiceCall) -> None:
+    addresses = [address.strip().upper() for address in call.data["addresses"]]
+    if len(set(addresses)) != len(addresses):
+        raise ServiceValidationError("Group members must be distinct devices")
+    if len(addresses) != 2:
+        raise ValueError("the captured group canvas supports exactly two curtains")
+    # 40x20 row-major canvas: schema enforces exactly 800 colour values.
+    canvas = _static_pixels(call.data, 800)
+    frames = split_virtual_frame(canvas, 2)
+    orientations = call.data.get("orientations", [{} for _ in addresses])
+    if len(orientations) != len(addresses):
+        raise ValueError("orientations must match the address count")
+    completed: list[str] = []
+    for role, (address, tile) in enumerate(zip(addresses, frames)):
+        coordinator = _coordinator_for_address(hass, address)
+        corrected = transform_frame(tile, validate_orientation(orientations[role]))
+        try:
+            await coordinator.upload_static_frame(corrected)
+        except Exception as err:
+            raise ServiceValidationError(
+                f"Static group upload partially completed; sent to {completed}; "
+                f"failed at {address}: {err}"
+            ) from err
+        completed.append(address)
+
+
+@_service_handler
+async def _handle_group_mode(hass: HomeAssistant, call: ServiceCall) -> None:
+    completed: list[str] = []
+    mode = call.data["mode"]
+    for address in call.data["addresses"]:
+        coordinator = _coordinator_for_address(hass, address)
+        try:
+            if mode == "Color":
+                await coordinator.set_color_hsv(
+                    call.data["hue"], call.data["saturation"], call.data["value"]
+                )
+            elif mode == "Picture":
+                await coordinator.set_builtin_picture(
+                    call.data["primary"],
+                    call.data["variant"],
+                    call.data["speed"],
+                    call.data["direction"],
+                    call.data["brightness"],
+                )
+            else:
+                await coordinator.set_curtain_music(
+                    call.data["music_mode"],
+                    call.data["music_sensitivity"],
+                    call.data["brightness"],
+                    call.data["hue"],
+                    call.data["saturation"],
+                    call.data["auto_color"],
+                )
+        except Exception as err:
+            raise ServiceValidationError(
+                f"Group mode partially applied; completed {completed}; failed at {address}: {err}"
+            ) from err
+        completed.append(address)
+
+
+@_service_handler
+async def _handle_group_timer(hass: HomeAssistant, call: ServiceCall) -> None:
+    completed: list[str] = []
+    for address in call.data["addresses"]:
+        coordinator = _coordinator_for_address(hass, address)
+        try:
+            await coordinator.set_native(
+                "countdown", {"seconds": call.data["seconds"], "power": True}
+            )
+        except Exception as err:
+            raise ServiceValidationError(
+                f"Group timer partially applied; completed {completed}; failed at {address}: {err}"
+            ) from err
+        completed.append(address)
+
+
+async def _refresh_status_after_group_power_on(coordinator, address: str) -> None:
+    request_status = getattr(coordinator, "request_status", None)
+    if not callable(request_status):
+        return
+    try:
+        await request_status()
+    except (TimeoutError, ConnectionError, RuntimeError) as err:
+        _LOGGER.debug(
+            "Status refresh after group power-on failed on %s: %s",
+            address,
+            err,
         )
 
-    @_service_handler
-    async def handle_set_virtual_frame(call: ServiceCall) -> None:
-        addresses = [_normalize_address(a) for a in call.data[ATTR_ADDRESSES]]
-        if len(set(addresses)) != len(addresses):
-            raise ValueError("addresses must be unique and ordered left-to-right")
 
-        coordinators = [_coordinator_for_address(hass, a) for a in addresses]
-        virtual_pixel_count = PIXEL_COUNT * len(coordinators)
-        pixels = _normalize_frame(call.data[ATTR_PIXELS], virtual_pixel_count)
-        frames = split_virtual_frame(pixels, len(coordinators))
+@_service_handler
+async def _handle_group_power(hass: HomeAssistant, call: ServiceCall) -> None:
+    completed: list[str] = []
+    for address in call.data["addresses"]:
+        coordinator = _coordinator_for_address(hass, address)
+        try:
+            await coordinator.set_power(call.data["state"], force=call.data.get("force", True))
+            if call.data["state"]:
+                await _refresh_status_after_group_power_on(coordinator, address)
+        except Exception as err:
+            raise ServiceValidationError(
+                f"Group power partially applied; completed {completed}; failed at {address}: {err}"
+            ) from err
+        completed.append(address)
 
-        for coordinator, frame in zip(coordinators, frames, strict=True):
-            await coordinator.set_frame(frame)
 
-    @_service_handler
-    async def handle_test_pattern(call: ServiceCall) -> None:
-        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        pixels = [PIXEL_OFF] * PIXEL_COUNT
+@_service_handler
+async def _handle_group_picture(hass: HomeAssistant, call: ServiceCall) -> None:
+    completed: list[str] = []
+    fields = (
+        "primary",
+        "variant",
+        "speed",
+        "direction",
+        "brightness",
+    )
+    for address in call.data["addresses"]:
+        coordinator = _coordinator_for_address(hass, address)
+        try:
+            await coordinator.set_builtin_picture(*(call.data[key] for key in fields))
+        except Exception as err:
+            raise ServiceValidationError(
+                f"Group picture partially applied; completed {completed}; "
+                f"failed at {address}: {err}"
+            ) from err
+        completed.append(address)
 
-        # Border plus four distinctive corner colors. This is intentionally
-        # simple and makes orientation/mirroring obvious on the physical curtain.
-        for y in range(MATRIX_HEIGHT):
-            for x in range(MATRIX_WIDTH):
-                if x in (0, MATRIX_WIDTH - 1) or y in (0, MATRIX_HEIGHT - 1):
-                    pixels[y * MATRIX_WIDTH + x] = 0xFF
 
-        pixels[0] = rgb_to_pixel_byte(255, 0, 0)  # top-left red
-        pixels[MATRIX_WIDTH - 1] = rgb_to_pixel_byte(0, 255, 0)  # top-right green
-        pixels[(MATRIX_HEIGHT - 1) * MATRIX_WIDTH] = rgb_to_pixel_byte(
-            0, 0, 255
-        )  # bottom-left blue
-        pixels[-1] = 0xFF  # bottom-right white
-        await coordinator.set_frame(pixels)
-
-    @_service_handler
-    async def handle_set_string_pattern(call: ServiceCall) -> None:
-        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        overrides = {
-            key: call.data[key]
-            for key in ("fill", "motion", "speed", "brightness")
-            if key in call.data
-        }
-        name = call.data.get("pattern")
-        if name is not None:
-            if "save_as" in call.data:
-                raise ValueError("save_as needs colors, not a saved pattern")
-            if name not in coordinator.saved_patterns:
-                raise ValueError(f"No saved pattern named {name!r}")
-            base = dict(coordinator.saved_patterns[name])
-        elif "colors" in call.data:
-            base = {"colors": call.data["colors"]}
-            name = call.data.get("save_as")
-            if name is not None:
-                # Saving changes the config entry: same rights and checks as Configure.
-                if call.context.user_id is not None:
-                    user = await hass.auth.async_get_user(call.context.user_id)
-                    if user is None or not user.is_admin:
-                        raise Unauthorized(context=call.context)
-                if name in EFFECT_PRESETS:
-                    raise ValueError(f"{name!r} is a built-in effect name")
-                saved = coordinator.saved_patterns
-                if name not in saved and len(saved) >= MAX_SAVED_PATTERNS:
-                    raise ValueError(f"at most {MAX_SAVED_PATTERNS} patterns can be saved")
-        else:
-            raise ValueError("Give either colors or the name of a saved pattern")
-        base.update(overrides)
-        pattern = StringPattern.from_dict(base)
-        pattern.validate()
-        await coordinator.set_string_pattern(pattern, name=name)
-        if "save_as" in call.data:
-            entry = coordinator.config_entry
-            patterns = dict(entry.options.get(CONF_PATTERNS, {}))
-            patterns[call.data["save_as"]] = pattern.as_dict()
+@_service_handler
+async def _handle_curtain_group(hass: HomeAssistant, call: ServiceCall) -> None:
+    addresses = [address.strip().upper() for address in call.data["addresses"]]
+    if len(set(addresses)) != len(addresses):
+        raise ServiceValidationError("Group members must be distinct devices")
+    coordinators = [_coordinator_for_address(hass, address) for address in addresses]
+    flag = call.data.get("flag", 1)
+    # Stable input order defines roles; members are configured sequentially
+    # so the shared proxy connection slots are never over-subscribed.
+    completed: list[str] = []
+    for role, member in enumerate(coordinators):
+        try:
+            await member.configure_native_group(role, len(coordinators), flag)
+        except Exception as err:
+            raise ServiceValidationError(
+                f"Native group partially configured; completed {completed}; "
+                f"failed at {addresses[role]}: {err}"
+            ) from err
+        completed.append(addresses[role])
+    for member in coordinators:
+        entry = getattr(member, "config_entry", None)
+        if entry is not None:
             hass.config_entries.async_update_entry(
-                entry, options={**entry.options, CONF_PATTERNS: patterns}
+                entry,
+                options={
+                    **entry.options,
+                    "group_members": addresses,
+                    "group_released": False,
+                },
             )
 
-    @_service_handler
-    async def handle_refresh_status(call: ServiceCall) -> None:
-        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        await coordinator.request_status()
 
-    @_service_handler
-    async def handle_curtain_clock(call: ServiceCall) -> None:
-        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        epoch = call.data.get("epoch")
-        if epoch is None:
-            epoch = int(dt_util.utcnow().timestamp())
-        await coordinator.sync_curtain_clock(
-            epoch,
-            sign=call.data.get("sign", 0),
-            offset_minutes=call.data.get("offset_minutes", 0),
+@_service_handler
+async def _handle_curtain_ungroup(hass: HomeAssistant, call: ServiceCall) -> None:
+    addresses = [address.strip().upper() for address in call.data["addresses"]]
+    completed: list[str] = []
+    for address in addresses:
+        coordinator = _coordinator_for_address(hass, address)
+        try:
+            await coordinator.release_native_group()
+        except Exception as err:
+            raise ServiceValidationError(
+                f"Native group partially released; completed {completed}; "
+                f"failed at {address}: {err}"
+            ) from err
+        completed.append(address)
+        entry = getattr(coordinator, "config_entry", None)
+        if entry is not None:
+            # Record the explicit release so discovery-driven recovery
+            # does not re-assign this device from its virtual group entry.
+            hass.config_entries.async_update_entry(
+                entry,
+                options={
+                    **entry.options,
+                    "group_members": [],
+                    "group_released": True,
+                },
+            )
+
+
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    """Set up domain-level DIY services."""
+    services = (
+        (SERVICE_CURTAIN_CLOCK, _handle_curtain_clock, CURTAIN_CLOCK_SCHEMA),
+        (SERVICE_CURTAIN_PICTURE, _handle_curtain_picture, CURTAIN_PICTURE_SCHEMA),
+        (SERVICE_CURTAIN_MUSIC, _handle_curtain_music, CURTAIN_MUSIC_SCHEMA),
+        (SERVICE_NATIVE_TEXT, _handle_native_text, NATIVE_TEXT_SCHEMA),
+        (SERVICE_GROUP_MODE, _handle_group_mode, GROUP_MODE_SCHEMA),
+        (SERVICE_GROUP_TIMER, _handle_group_timer, GROUP_TIMER_SCHEMA),
+        (SERVICE_GROUP_POWER, _handle_group_power, GROUP_POWER_SCHEMA),
+        (SERVICE_GROUP_PICTURE, _handle_group_picture, GROUP_PICTURE_SCHEMA),
+        (SERVICE_STATIC_IMAGE, _handle_static_image, STATIC_IMAGE_SCHEMA),
+        (SERVICE_STATIC_GROUP_IMAGE, _handle_static_group_image, STATIC_GROUP_IMAGE_SCHEMA),
+        (SERVICE_CURTAIN_GROUP, _handle_curtain_group, CURTAIN_GROUP_SCHEMA),
+        (SERVICE_CURTAIN_UNGROUP, _handle_curtain_ungroup, CURTAIN_GROUP_SCHEMA),
+        (SERVICE_ENTER_DRAW_MODE, _handle_enter_draw_mode, ADDRESS_SCHEMA),
+        (SERVICE_CLEAR_MATRIX, _handle_clear_matrix, ADDRESS_SCHEMA),
+        (SERVICE_SET_PIXEL, _handle_set_pixel, SET_PIXEL_SCHEMA),
+        (SERVICE_SET_FRAME, _handle_set_frame, SET_FRAME_SCHEMA),
+        (SERVICE_SET_VIRTUAL_FRAME, _handle_set_virtual_frame, SET_VIRTUAL_FRAME_SCHEMA),
+        (SERVICE_TEST_PATTERN, _handle_test_pattern, TEST_PATTERN_SCHEMA),
+        (SERVICE_REFRESH_STATUS, _handle_refresh_status, ADDRESS_SCHEMA),
+        (SERVICE_SET_STRING_PATTERN, _handle_set_string_pattern, SET_STRING_PATTERN_SCHEMA),
+        ("set_two_picture_animation", _handle_two_picture_animation, TWO_PICTURE_SCHEMA),
+        ("set_diy_playback", _handle_diy_playback, PLAYBACK_SCHEMA),
+    )
+    for service_name, handler, schema in services:
+        hass.services.async_register(
+            DOMAIN, service_name, _bind_service_handler(hass, handler), schema=schema
         )
-
-    @_service_handler
-    async def handle_curtain_picture(call: ServiceCall) -> None:
-        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        await coordinator.set_builtin_picture(
-            call.data["primary"],
-            call.data["variant"],
-            call.data["speed"],
-            call.data["direction"],
-            call.data["brightness"],
-        )
-
-    @_service_handler
-    async def handle_curtain_music(call: ServiceCall) -> None:
-        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        await coordinator.set_curtain_music(
-            call.data["mode"],
-            call.data["sensitivity"],
-            call.data["brightness"],
-            call.data["hue"],
-            call.data["saturation"],
-            call.data["auto_color"],
-        )
-
-    @_service_handler
-    async def handle_native_text(call: ServiceCall) -> None:
-        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        await coordinator.set_native_text(call.data["text"], tuple(call.data["colour"]))
-
-    @_service_handler
-    async def handle_static_image(call: ServiceCall) -> None:
-        coordinator = _coordinator_for_address(hass, call.data[ATTR_ADDRESS])
-        frame = _static_pixels(call.data, 400)
-        orientation = validate_orientation(call.data.get("orientation"))
-        await coordinator.upload_static_frame(transform_frame(frame, orientation))
-
-    @_service_handler
-    async def handle_static_group_image(call: ServiceCall) -> None:
-        addresses = [address.strip().upper() for address in call.data["addresses"]]
-        if len(set(addresses)) != len(addresses):
-            raise ServiceValidationError("Group members must be distinct devices")
-        if len(addresses) != 2:
-            raise ValueError("the captured group canvas supports exactly two curtains")
-        # 40x20 row-major canvas: schema enforces exactly 800 colour values.
-        canvas = _static_pixels(call.data, 800)
-        frames = split_virtual_frame(canvas, 2)
-        orientations = call.data.get("orientations", [{} for _ in addresses])
-        if len(orientations) != len(addresses):
-            raise ValueError("orientations must match the address count")
-        completed: list[str] = []
-        for role, (address, tile) in enumerate(zip(addresses, frames)):
-            coordinator = _coordinator_for_address(hass, address)
-            corrected = transform_frame(tile, validate_orientation(orientations[role]))
-            try:
-                await coordinator.upload_static_frame(corrected)
-            except Exception as err:
-                raise ServiceValidationError(
-                    f"Static group upload partially completed; sent to {completed}; "
-                    f"failed at {address}: {err}"
-                ) from err
-            completed.append(address)
-
-    @_service_handler
-    async def handle_group_mode(call: ServiceCall) -> None:
-        completed: list[str] = []
-        mode = call.data["mode"]
-        for address in call.data["addresses"]:
-            coordinator = _coordinator_for_address(hass, address)
-            try:
-                if mode == "Color":
-                    await coordinator.set_color_hsv(
-                        call.data["hue"], call.data["saturation"], call.data["value"]
-                    )
-                elif mode == "Picture":
-                    await coordinator.set_builtin_picture(
-                        call.data["primary"],
-                        call.data["variant"],
-                        call.data["speed"],
-                        call.data["direction"],
-                        call.data["brightness"],
-                    )
-                else:
-                    await coordinator.set_curtain_music(
-                        call.data["music_mode"],
-                        call.data["music_sensitivity"],
-                        call.data["brightness"],
-                        call.data["hue"],
-                        call.data["saturation"],
-                        call.data["auto_color"],
-                    )
-            except Exception as err:
-                raise ServiceValidationError(
-                    f"Group mode partially applied; completed {completed}; "
-                    f"failed at {address}: {err}"
-                ) from err
-            completed.append(address)
-
-    @_service_handler
-    async def handle_group_timer(call: ServiceCall) -> None:
-        completed: list[str] = []
-        for address in call.data["addresses"]:
-            coordinator = _coordinator_for_address(hass, address)
-            try:
-                await coordinator.set_native(
-                    "countdown", {"seconds": call.data["seconds"], "power": True}
-                )
-            except Exception as err:
-                raise ServiceValidationError(
-                    f"Group timer partially applied; completed {completed}; "
-                    f"failed at {address}: {err}"
-                ) from err
-            completed.append(address)
-
-    @_service_handler
-    async def handle_group_power(call: ServiceCall) -> None:
-        completed: list[str] = []
-        for address in call.data["addresses"]:
-            coordinator = _coordinator_for_address(hass, address)
-            try:
-                await coordinator.set_power(call.data["state"], force=call.data.get("force", True))
-                if call.data["state"]:
-                    request_status = getattr(coordinator, "request_status", None)
-                    if callable(request_status):
-                        try:
-                            await request_status()
-                        except (TimeoutError, ConnectionError, RuntimeError) as err:
-                            _LOGGER.debug(
-                                "Status refresh after group power-on failed on %s: %s",
-                                address,
-                                err,
-                            )
-            except Exception as err:
-                raise ServiceValidationError(
-                    f"Group power partially applied; completed {completed}; "
-                    f"failed at {address}: {err}"
-                ) from err
-            completed.append(address)
-
-    @_service_handler
-    async def handle_group_picture(call: ServiceCall) -> None:
-        completed: list[str] = []
-        fields = (
-            "primary",
-            "variant",
-            "speed",
-            "direction",
-            "brightness",
-        )
-        for address in call.data["addresses"]:
-            coordinator = _coordinator_for_address(hass, address)
-            try:
-                await coordinator.set_builtin_picture(*(call.data[key] for key in fields))
-            except Exception as err:
-                raise ServiceValidationError(
-                    f"Group picture partially applied; completed {completed}; "
-                    f"failed at {address}: {err}"
-                ) from err
-            completed.append(address)
-
-    @_service_handler
-    async def handle_curtain_group(call: ServiceCall) -> None:
-        addresses = [address.strip().upper() for address in call.data["addresses"]]
-        if len(set(addresses)) != len(addresses):
-            raise ServiceValidationError("Group members must be distinct devices")
-        coordinators = [_coordinator_for_address(hass, address) for address in addresses]
-        flag = call.data.get("flag", 1)
-        # Stable input order defines roles; members are configured sequentially
-        # so the shared proxy connection slots are never over-subscribed.
-        completed: list[str] = []
-        for role, member in enumerate(coordinators):
-            try:
-                await member.configure_native_group(role, len(coordinators), flag)
-            except Exception as err:
-                raise ServiceValidationError(
-                    f"Native group partially configured; completed {completed}; "
-                    f"failed at {addresses[role]}: {err}"
-                ) from err
-            completed.append(addresses[role])
-        for member in coordinators:
-            entry = getattr(member, "config_entry", None)
-            if entry is not None:
-                hass.config_entries.async_update_entry(
-                    entry,
-                    options={
-                        **entry.options,
-                        "group_members": addresses,
-                        "group_released": False,
-                    },
-                )
-
-    @_service_handler
-    async def handle_curtain_ungroup(call: ServiceCall) -> None:
-        addresses = [address.strip().upper() for address in call.data["addresses"]]
-        completed: list[str] = []
-        for address in addresses:
-            coordinator = _coordinator_for_address(hass, address)
-            try:
-                await coordinator.release_native_group()
-            except Exception as err:
-                raise ServiceValidationError(
-                    f"Native group partially released; completed {completed}; "
-                    f"failed at {address}: {err}"
-                ) from err
-            completed.append(address)
-            entry = getattr(coordinator, "config_entry", None)
-            if entry is not None:
-                # Record the explicit release so discovery-driven recovery
-                # does not re-assign this device from its virtual group entry.
-                hass.config_entries.async_update_entry(
-                    entry,
-                    options={
-                        **entry.options,
-                        "group_members": [],
-                        "group_released": True,
-                    },
-                )
-
-    hass.services.async_register(
-        DOMAIN, SERVICE_CURTAIN_CLOCK, handle_curtain_clock, schema=CURTAIN_CLOCK_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN, SERVICE_CURTAIN_PICTURE, handle_curtain_picture, schema=CURTAIN_PICTURE_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN, SERVICE_CURTAIN_MUSIC, handle_curtain_music, schema=CURTAIN_MUSIC_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN, SERVICE_NATIVE_TEXT, handle_native_text, schema=NATIVE_TEXT_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN, SERVICE_GROUP_MODE, handle_group_mode, schema=GROUP_MODE_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN, SERVICE_GROUP_TIMER, handle_group_timer, schema=GROUP_TIMER_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN, SERVICE_GROUP_POWER, handle_group_power, schema=GROUP_POWER_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN, SERVICE_GROUP_PICTURE, handle_group_picture, schema=GROUP_PICTURE_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN, SERVICE_STATIC_IMAGE, handle_static_image, schema=STATIC_IMAGE_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_STATIC_GROUP_IMAGE,
-        handle_static_group_image,
-        schema=STATIC_GROUP_IMAGE_SCHEMA,
-    )
-    hass.services.async_register(
-        DOMAIN, SERVICE_CURTAIN_GROUP, handle_curtain_group, schema=CURTAIN_GROUP_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN, SERVICE_CURTAIN_UNGROUP, handle_curtain_ungroup, schema=CURTAIN_GROUP_SCHEMA
-    )
-
-    hass.services.async_register(
-        DOMAIN, SERVICE_ENTER_DRAW_MODE, handle_enter_draw_mode, schema=ADDRESS_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN, SERVICE_CLEAR_MATRIX, handle_clear_matrix, schema=ADDRESS_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN, SERVICE_SET_PIXEL, handle_set_pixel, schema=SET_PIXEL_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN, SERVICE_SET_FRAME, handle_set_frame, schema=SET_FRAME_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_SET_VIRTUAL_FRAME,
-        handle_set_virtual_frame,
-        schema=SET_VIRTUAL_FRAME_SCHEMA,
-    )
-    hass.services.async_register(
-        DOMAIN, SERVICE_TEST_PATTERN, handle_test_pattern, schema=TEST_PATTERN_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN, SERVICE_REFRESH_STATUS, handle_refresh_status, schema=ADDRESS_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_SET_STRING_PATTERN,
-        handle_set_string_pattern,
-        schema=SET_STRING_PATTERN_SCHEMA,
-    )
-
-    hass.services.async_register(
-        DOMAIN,
-        "set_two_picture_animation",
-        handle_two_picture_animation,
-        schema=TWO_PICTURE_SCHEMA,
-    )
-
-    hass.services.async_register(
-        DOMAIN, "set_diy_playback", handle_diy_playback, schema=PLAYBACK_SCHEMA
-    )
 
     async_setup_native(hass)
     return True
