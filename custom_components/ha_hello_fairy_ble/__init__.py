@@ -382,7 +382,9 @@ def _service_handler(handler):
     return wrapped
 
 
-async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+async def async_setup(  # NOSONAR - HA contract requires async
+    hass: HomeAssistant, config: dict
+) -> bool:
     """Set up domain-level DIY services."""
 
     @_service_handler
