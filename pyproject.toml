@@ -6,8 +6,7 @@
 # extra, so `.[dev]` (used by prek's isolated python hooks and by
 # `uv sync --extra dev` / `pip install .[dev]`) always resolves to that
 # one file instead of a second copy of the list. The project version is
-# likewise dynamic, read from PATCH_VERSION in the integration's api.py
-# (which mirrors manifest.json). This repo is a HACS custom component, not
+# likewise dynamic, read by _version.py from manifest.json. This repo is a HACS custom component, not
 # a published package: packages = [] disables setuptools auto-discovery,
 # and [tool.uv] package = false stops uv from building/installing it itself.
 [build-system]
@@ -24,19 +23,20 @@ dynamic = ["version", "optional-dependencies"]
 packages = []
 
 [tool.setuptools.dynamic]
-version = {attr = "custom_components.ha_hello_fairy_ble.api.PATCH_VERSION"}
+version = {attr = "_version.__version__"}
 optional-dependencies = {dev = {file = ["requirements-dev.txt"]}}
 
 [tool.uv]
 package = false
 # Dependencies and version are loaded dynamically from files outside
-# pyproject.toml (requirements-dev.txt and api.PATCH_VERSION); list them
-# as cache keys so uv rebuilds cached project metadata when they change
-# instead of reusing stale pins.
+# pyproject.toml (requirements-dev.txt, manifest.json via _version.py);
+# list them as cache keys so uv rebuilds cached project metadata when
+# they change instead of reusing stale pins.
 cache-keys = [
     {file = "pyproject.toml"},
     {file = "requirements-dev.txt"},
-    {file = "custom_components/ha_hello_fairy_ble/api.py"},
+    {file = "custom_components/ha_hello_fairy_ble/manifest.json"},
+    {file = "_version.py"},
 ]
 
 [tool.pytest.ini_options]
