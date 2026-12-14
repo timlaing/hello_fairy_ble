@@ -37,7 +37,7 @@ class TimingRadio:
         client.write_gatt_char.side_effect = self.write
 
     async def notify(self, packet):
-        await self.api._handle_notification(None, bytearray(packet))
+        self.api._handle_notification(None, bytearray(packet))
 
     async def write(self, uuid, packet, response):
         assert response is False

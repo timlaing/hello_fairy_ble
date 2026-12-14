@@ -35,14 +35,14 @@ async def test_set_native_rejects_inspect_before_connecting(api):
 
 
 async def test_scene_speed_requires_built_in_scene_before_write(api, client):
-    await api._handle_notification(None, bytearray(INFO_PACKET))
+    api._handle_notification(None, bytearray(INFO_PACKET))
     api._native_speed = 50
 
     async def write(uuid, packet, response):
         if packet[1] == 0:
-            await api._handle_notification(None, bytearray(INFO_PACKET))
+            api._handle_notification(None, bytearray(INFO_PACKET))
         elif packet[1] == 1:
-            await api._handle_notification(None, bytearray(STATUS_PACKET))
+            api._handle_notification(None, bytearray(STATUS_PACKET))
 
     client.write_gatt_char.side_effect = write
     with pytest.raises(ValueError, match="built-in scene"):
@@ -53,18 +53,18 @@ async def test_scene_speed_requires_built_in_scene_before_write(api, client):
 
 
 async def test_scene_speed_readback_mismatch_is_not_success(api, client):
-    await api._handle_notification(None, bytearray(INFO_PACKET))
+    api._handle_notification(None, bytearray(INFO_PACKET))
     api._native_speed = 50
 
     async def write(uuid, packet, response):
         if packet[1] == 0:
-            await api._handle_notification(None, bytearray(INFO_PACKET))
+            api._handle_notification(None, bytearray(INFO_PACKET))
         elif packet[1] == 1:
             scene = bytearray(STATUS_PACKET[3:-1])
             scene[5] = 41
-            await api._handle_notification(None, bytearray(build_packet(1, scene)))
+            api._handle_notification(None, bytearray(build_packet(1, scene)))
         elif packet[1] == 12 and not packet[2]:
-            await api._handle_notification(None, bytearray(build_packet(12, [50])))
+            api._handle_notification(None, bytearray(build_packet(12, [50])))
 
     client.write_gatt_char.side_effect = write
     with pytest.raises(ValueError, match="Scene-speed readback differs"):

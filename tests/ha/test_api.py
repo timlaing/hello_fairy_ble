@@ -49,21 +49,21 @@ async def test_existing_controls_keep_wire_commands(
 @pytest.mark.parametrize("raw,percent", [(0, 0), (25, 25), (100, 100)])
 async def test_curtain_brightness_uses_one_decoder(api, verified, raw, percent):
     packet = build_packet(1, [0, 0, 0, 1, 2, 201, raw >> 8, raw & 255])
-    await api._handle_notification(None, bytearray(packet))
+    api._handle_notification(None, bytearray(packet))
     assert api.brightness == percent
     assert api.studio_snapshot["reported"]["brightness_percent"] == percent
 
 
 async def test_legacy_brightness_stays_compatible(api, client):
     packet = build_packet(1, [0, 0, 0, 1, 2, 10, 1, 244])  # legacy raw 500 -> 50%
-    await api._handle_notification(None, bytearray(packet))
+    api._handle_notification(None, bytearray(packet))
     assert api.brightness == 50
     assert api.studio_snapshot["reported"]["brightness_percent"] == 50
 
 
 async def test_info_packet_is_not_power_status(api, client):
     api.state = True
-    await api._handle_notification(None, bytearray(INFO_PACKET))
+    api._handle_notification(None, bytearray(INFO_PACKET))
     assert api.state is True
     assert api.studio_snapshot["reported"] is None
     assert api.studio_snapshot["diy_supported"] is True
@@ -254,7 +254,7 @@ def _make_bluez_client(api, *, acquired_mtu=512, acquire_exc=None):
 
         async def _write(self, uuid, packet, response):
             if packet[:3] == b"\xaa\x00\x00":
-                await api._handle_notification(None, bytearray(INFO_PACKET))
+                api._handle_notification(None, bytearray(INFO_PACKET))
 
     return Client(), backend
 
@@ -389,7 +389,7 @@ async def test_non_preset_status_clears_stale_current_preset(api, client):
     api.mode = 2
     api.current_preset = 18
     packet = build_packet(1, [0, 0, 0, 1, 4, 0, 0, 0])
-    await api._handle_notification(None, bytearray(packet))
+    api._handle_notification(None, bytearray(packet))
     assert api.mode == 4
     assert api.current_preset is None
 
@@ -417,10 +417,10 @@ def _make_pool_harness(pool, count):
 
         async def write(uuid, packet, response):
             if packet[:3] == b"\xaa\x00\x00":
-                await owner._handle_notification(None, bytearray(INFO_PACKET))
+                owner._handle_notification(None, bytearray(INFO_PACKET))
             elif packet[1] in (2, 3):
                 cmd = packet[1]
-                await owner._handle_notification(None, bytearray([170, cmd, 0, (170 + cmd) & 255]))
+                owner._handle_notification(None, bytearray([170, cmd, 0, (170 + cmd) & 255]))
 
         client = SimpleNamespace(
             is_connected=True,
@@ -684,9 +684,9 @@ async def test_speed_notification_updates_current_speed_without_granting_native_
 ):
     callback = Mock()
     api._update_callback = callback
-    await api._handle_notification(None, bytearray(INFO_PACKET))
+    api._handle_notification(None, bytearray(INFO_PACKET))
 
-    await api._handle_notification(None, bytearray(build_packet(0x0C, [65])))
+    api._handle_notification(None, bytearray(build_packet(0x0C, [65])))
     assert api.current_speed == 65
     callback.assert_called_once()
     assert api.studio_snapshot["native"]["scene_speed_supported"] is False
@@ -695,11 +695,11 @@ async def test_speed_notification_updates_current_speed_without_granting_native_
         bytes.fromhex("aa0c016400"),
         build_packet(0x0C, [101]),
     ):
-        await api._handle_notification(None, bytearray(invalid))
+        api._handle_notification(None, bytearray(invalid))
         assert api.current_speed == 65
     assert callback.call_count == 1
 
-    await api._handle_notification(None, bytearray(bytes.fromhex("aa0c00b6")))
+    api._handle_notification(None, bytearray(bytes.fromhex("aa0c00b6")))
     assert api.current_speed == 65
 
 
@@ -712,10 +712,10 @@ def _make_reconnectable_harness(api):
 
         async def write(uuid, packet, response):
             if packet[:3] == b"\xaa\x00\x00":
-                await api._handle_notification(None, bytearray(INFO_PACKET))
+                api._handle_notification(None, bytearray(INFO_PACKET))
             elif packet[1] in (2, 3):
                 cmd = packet[1]
-                await api._handle_notification(None, bytearray([170, cmd, 0, (170 + cmd) & 255]))
+                api._handle_notification(None, bytearray([170, cmd, 0, (170 + cmd) & 255]))
 
         fake = SimpleNamespace(
             is_connected=True,
@@ -996,11 +996,11 @@ async def test_curtain_remapped_status_notification_does_not_clobber_selected_pr
     await api.set_preset(111)
     assert api.current_preset == 111
 
-    await api._handle_notification(None, bytearray(build_packet(1, [0, 0, 0, 1, 2, 25, 0, 100])))
+    api._handle_notification(None, bytearray(build_packet(1, [0, 0, 0, 1, 2, 25, 0, 100])))
     assert api.current_preset == 111
 
-    await api._handle_notification(None, bytearray(build_packet(1, [0, 0, 0, 1, 2, 201, 0, 100])))
+    api._handle_notification(None, bytearray(build_packet(1, [0, 0, 0, 1, 2, 201, 0, 100])))
     assert api.current_preset == 201
 
-    await api._handle_notification(None, bytearray(build_packet(1, [0, 0, 0, 1, 2, 18, 0, 100])))
+    api._handle_notification(None, bytearray(build_packet(1, [0, 0, 0, 1, 2, 18, 0, 100])))
     assert api.current_preset == 18
