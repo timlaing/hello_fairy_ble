@@ -4,6 +4,42 @@ Generated with aurora@aurora-smart-home (ha-integration-dev skill)
 https://github.com/tonylofgren/aurora-smart-home
 """
 
+_EXTENSION_WIDTHS = {1: 1, 2: 0, 3: 1, 4: 2, 7: 0, 8: 1, 9: 6, 10: 13, 12: 1, 13: 1, 14: 1}
+
+
+def _decode_extension_field(payload: bytes, position: int) -> tuple[int, bytes, int] | None:
+    """One counted field at `position` -> (tag, value, next position).
+
+    Returns None for a truncated or unknown-tag field; the caller then
+    invalidates the whole extension list (fail closed).
+    """
+    if position >= len(payload):
+        return None
+    tag = payload[position]
+    position += 1
+    if tag == 11:
+        if position >= len(payload):
+            return None
+        width = 1 + payload[position]
+    elif tag in _EXTENSION_WIDTHS:
+        width = _EXTENSION_WIDTHS[tag]
+    else:
+        return None  # Unknown tag length means no reliable list.
+    if position + width > len(payload):
+        return None
+    value = payload[position : position + width]
+    return tag, value, position + width
+
+
+def _record_extension(result: dict, tag: int, value: bytes) -> None:
+    """Record the capability fields carried by one decoded extension tag."""
+    if tag == 2:
+        result["scene_loop_advertised"] = True
+    elif tag == 8:
+        result["music_mode"] = value[0]
+    elif tag == 13:
+        result["collection_slots_advertised"] = value[0]
+
 
 def decode_extensions(data: bytes) -> dict:
     """GetDeviceInfoCmd's counted, variable-width extension list.
@@ -18,34 +54,16 @@ def decode_extensions(data: bytes) -> dict:
         or sum(data[:-1]) & 255 != data[-1]
     ):
         return {}
-    p = data[3:-1]
+    payload = data[3:-1]
     result = {}
     position = 28
-    widths = {1: 1, 2: 0, 3: 1, 4: 2, 7: 0, 8: 1, 9: 6, 10: 13, 12: 1, 13: 1, 14: 1}
-    for _ in range(p[27]):
-        if position >= len(p):
+    for _ in range(payload[27]):
+        decoded = _decode_extension_field(payload, position)
+        if decoded is None:
             return {}
-        tag = p[position]
-        position += 1
-        if tag == 11:
-            if position >= len(p):
-                return {}
-            width = 1 + p[position]
-        elif tag in widths:
-            width = widths[tag]
-        else:
-            return {}  # Fail closed: unknown tag length means no reliable list.
-        if position + width > len(p):
-            return {}
-        value = p[position : position + width]
-        if tag == 2:
-            result["scene_loop_advertised"] = True
-        elif tag == 8:
-            result["music_mode"] = value[0]
-        elif tag == 13:
-            result["collection_slots_advertised"] = value[0]
-        position += width
-    if position != len(p):
+        tag, value, position = decoded
+        _record_extension(result, tag, value)
+    if position != len(payload):
         return {}
     return result
 
