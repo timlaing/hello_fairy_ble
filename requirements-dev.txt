@@ -11,7 +11,7 @@ yamllint==1.38.0
 # Home Assistant component requirements the tests import (via
 # homeassistant.components.bluetooth and the integration's bleak use).
 # Declared here explicitly; there is no tests/install_dependencies.py.
-bleak==3.0.2
+bleak==3.1.0
 bleak-retry-connector==4.7.1
 bluetooth-adapters==2.4.0
 bluetooth-auto-recovery==1.6.4
