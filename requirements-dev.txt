@@ -21,4 +21,4 @@ habluetooth==7.1.2
 aiousbwatcher==1.1.2
 serialx==1.11.0
 ifaddr==0.2.0
-home-assistant-frontend==20260930.3
+home-assistant-frontend==20261125.6
