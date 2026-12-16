@@ -10,15 +10,14 @@ permissions:
 jobs:
   home-assistant:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        plugin: ["0.13.372"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-      - run: pip install -r requirements-dev.txt pytest-homeassistant-custom-component==${{ matrix.plugin }}
+      # The test plugin version is pinned only in requirements-dev.txt;
+      # do not duplicate it here or Dependabot bumps will conflict.
+      - run: pip install -r requirements-dev.txt
       - run: ruff check --no-cache . && ruff format --check --no-cache .
       - name: Run tests with coverage
         run: >
