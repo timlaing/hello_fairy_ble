@@ -14,7 +14,7 @@ yamllint==1.38.0
 bleak==3.1.0
 bleak-retry-connector==4.7.1
 bluetooth-adapters==2.4.0
-bluetooth-auto-recovery==1.6.4
+bluetooth-auto-recovery==1.7.0
 bluetooth-data-tools==1.29.24
 dbus-fast==5.2.0
 habluetooth==7.1.2
