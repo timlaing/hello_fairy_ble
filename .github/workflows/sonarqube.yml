@@ -61,6 +61,6 @@ jobs:
 
       - name: SonarQube Scan
         if: steps.sonar-token.outputs.enabled == 'true'
-        uses: SonarSource/sonarqube-scan-action@v8
+        uses: SonarSource/sonarqube-scan-action@v9
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
