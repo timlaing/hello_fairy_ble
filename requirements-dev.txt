@@ -6,7 +6,7 @@ pytest-cov
 # bluetooth/usb/network/frontend component manifests.
 pytest-homeassistant-custom-component==0.13.375
 pytest-timeout==2.4.0
-ruff==0.17.7
+ruff==0.17.8
 yamllint==1.38.0
 # Home Assistant component requirements the tests import (via
 # homeassistant.components.bluetooth and the integration's bleak use).
@@ -21,4 +21,4 @@ habluetooth==9.0.0
 aiousbwatcher==1.1.2
 serialx==1.15.1
 ifaddr==0.2.0
-home-assistant-frontend==20261125.6
+home-assistant-frontend==20261223.0
