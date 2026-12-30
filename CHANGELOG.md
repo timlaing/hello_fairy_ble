@@ -2,6 +2,21 @@
 
 > Generated with [aurora@aurora-smart-home (ha-integration-dev skill)](https://github.com/tonylofgren/aurora-smart-home)
 
+## 2026.12.4
+
+- Bump `home-assistant-frontend` from 20260930.3 to 20261125.6 (#44), from 20261125.6 to 20261125.7 (#57), and from 20261125.7 to 20261223.0 (#59).
+- Bump `bleak` from 3.0.2 to 3.1.0 (#45).
+- Bump `serialx` from 1.11.0 to 1.15.1 (#46).
+- Bump `dbus-fast` from 5.0.22 to 5.2.0 (#47).
+- Bump `pytest-homeassistant-custom-component` from 0.13.372 to 0.13.375 (#48).
+- Bump `habluetooth` from 7.1.2 to 8.0.0 (#49), from 8.0.0 to 9.0.0 (#52), and from 9.0.0 to 10.0.1 (#58).
+- Bump `bluetooth-auto-recovery` from 1.6.4 to 1.7.0 (#50) and from 1.7.0 to 1.7.2 (#53).
+- Bump `SonarSource/sonarqube-scan-action` from 8 to 9 (#51).
+- Bump `release-drafter/release-drafter/autolabeler` and `release-drafter/release-drafter` from 7.11.0 to 8.0.0 (#54, #55).
+- Bump `ruff` from 0.17.7 to 0.17.8 (#56).
+- Bump `home-assistant/actions/hassfest` from `9e9565e` to `edeabbe` (#60).
+- Fix release-drafter v8 `change-template` variables.
+
 ## 2026.12.3
 
 - Remove “bluetooth” from the HACS and integration names for clarity.
