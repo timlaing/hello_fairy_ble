@@ -17,7 +17,9 @@ bluetooth-adapters==2.4.0
 bluetooth-auto-recovery==1.7.2
 bluetooth-data-tools==1.29.24
 dbus-fast==5.2.0
-habluetooth==10.0.1
+# 10.0.1 removed habluetooth.util.recover_adapter, which
+# pytest-homeassistant-custom-component==0.13.375 patches during test setup.
+habluetooth==9.0.0
 aiousbwatcher==1.1.2
 serialx==1.15.1
 ifaddr==0.2.0
